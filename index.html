@@ -1,0 +1,3283 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>알티노 라이트 스마트 코딩 스튜디오</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    /* 블록 스타일 - 엔트리/스크래치 퍼즐 결합형 */
+    .code-block {
+      position: relative;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+      touch-action: none;
+    }
+    .code-block:hover {
+      filter: brightness(1.04);
+      z-index: 10;
+    }
+    /* 퍼즐 상단 홈(윗블록 돌기가 들어오는 자리) & 하단 돌기 */
+    .puzzle-piece {
+      position: relative;
+      margin-top: -2px;
+      border-radius: 6px 14px 14px 6px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -2px 0 rgba(0,0,0,0.22);
+    }
+    .puzzle-piece::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 22px;
+      width: 24px;
+      height: 5px;
+      background-color: rgba(15, 23, 42, 0.24);
+      border-radius: 0 0 6px 6px;
+    }
+    .puzzle-piece::after {
+      content: '';
+      position: absolute;
+      bottom: -5px;
+      left: 22px;
+      width: 24px;
+      height: 5px;
+      background-color: inherit;
+      border-radius: 0 0 6px 6px;
+      z-index: 5;
+      box-shadow: 0 2px 2px rgba(0,0,0,0.18);
+    }
+    /* 시작 모자(Hat) 블록 */
+    .hat-block {
+      position: relative;
+      border-radius: 22px 22px 14px 6px;
+      box-shadow: inset 0 2px 0 rgba(255,255,255,0.3), inset 0 -2px 0 rgba(0,0,0,0.2);
+      z-index: 6;
+    }
+    .hat-block::after {
+      content: '';
+      position: absolute;
+      bottom: -5px;
+      left: 22px;
+      width: 24px;
+      height: 5px;
+      background-color: #059669;
+      border-radius: 0 0 6px 6px;
+      z-index: 6;
+    }
+    .code-block.running-block {
+      outline: 3px solid #facc15 !important;
+      box-shadow: 0 0 0 6px rgba(250, 204, 21, 0.4) !important;
+      z-index: 30 !important;
+    }
+    .drop-slot {
+      position: relative;
+      height: 0px;
+      margin: 0;
+      padding: 0;
+      overflow: visible;
+      z-index: 15;
+      transition: all 0.1s ease;
+    }
+    .drop-zone-active {
+      background-color: rgba(16, 185, 129, 0.22) !important;
+      outline: 2px dashed #10b981 !important;
+    }
+    .insert-indicator {
+      height: 8px !important;
+      margin: 3px 0 !important;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #facc15, #10b981);
+      box-shadow: 0 0 12px rgba(250, 204, 21, 0.95);
+      animation: pulseBar 0.6s infinite alternate;
+    }
+    .dragging-source {
+      opacity: 0.32 !important;
+      transform: scale(0.98);
+    }
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      user-select: none;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* 스크롤바 스타일 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #e2e8f0;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #64748b;
+    }
+    @keyframes pulseBar {
+      from { opacity: 0.65; }
+      to { opacity: 1; }
+    }
+    #dragGhost {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      opacity: 0.92;
+      transform: rotate(2deg) scale(1.03);
+      box-shadow: 0 14px 28px rgba(0, 0, 0, 0.25);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 상단 헤더 -->
+  <header class="bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 text-white shadow-lg sticky top-0 z-40">
+    <div class="max-w-[1600px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <!-- 브랜드 -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center text-2xl shadow-inner">
+          🚗
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-extrabold text-base sm:text-lg tracking-tight">알티노 라이트 스마트 코딩 스튜디오</h1>
+            <span class="hidden md:inline-block text-[11px] font-bold bg-amber-300 text-slate-900 px-2 py-0.5 rounded-full">블록 코딩 + AI 머신러닝</span>
+          </div>
+          <p class="text-[11px] text-emerald-50 opacity-90">무설치 브라우저 코딩 · 28B/56B 프로토콜 · 가상 시뮬레이터 &amp; 실물 동시 제어</p>
+        </div>
+      </div>
+
+      <!-- 우측 연결 및 다운로드 버튼 -->
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <span id="connStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900/30 text-xs font-semibold">
+          <span id="connDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="connStatusText">가상 시뮬레이터 모드</span>
+        </span>
+
+        <button onclick="connectSerial()" class="px-3 py-1.5 rounded-xl bg-white text-teal-800 hover:bg-emerald-50 active:scale-95 font-bold text-xs shadow transition flex items-center gap-1.5">
+          <span>🔌</span><span>USB 동글 / COM</span>
+        </button>
+
+        <button onclick="connectBLE()" class="px-3 py-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-900 text-white active:scale-95 font-bold text-xs shadow transition flex items-center gap-1.5">
+          <span>📡</span><span>BLE 무선</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 샌드박스 iframe 안내 배너 -->
+    <div id="iframeNoticeBar" class="hidden bg-amber-50 text-amber-950 border-b border-amber-200 px-4 py-1.5 text-xs flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5">
+        <span>💡</span>
+        <span>현재 미리보기 창에서는 브라우저 보안상 블루투스/시리얼 연결이 제한될 수 있습니다. 실물 알티노와 연결하려면 크롬/엣지 브라우저 환경에서 실행해 주세요.</span>
+      </div>
+      <button onclick="document.getElementById('iframeNoticeBar').classList.add('hidden')" class="text-amber-700 hover:text-amber-950 font-bold px-2">닫기 ✕</button>
+    </div>
+  </header>
+
+  <!-- 미션 & 실행 컨트롤 바 -->
+  <section class="bg-white border-b border-slate-200 shadow-sm">
+    <div class="max-w-[1600px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <!-- 단계별 미션 선택 -->
+      <div class="flex flex-wrap items-center gap-2">
+        <label for="missionSelect" class="text-xs font-extrabold text-slate-700 flex items-center gap-1">
+          <span>🎯</span><span>단계별 수업 미션:</span>
+        </label>
+        <select id="missionSelect" onchange="selectMission(this.value)" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 text-xs sm:text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          <option value="1">1단계 [입문] 전조등 켜고 사각형 주행하기</option>
+          <option value="2">2단계 [표현] 8×8 도트 표정과 음악 연주(옥타브·박자)</option>
+          <option value="3">3단계 [센서] 전방 장애물 감지 시 자동 회피 주행</option>
+          <option value="4">4단계 [조도] 어두운 터널 통과 시 자동 전조등</option>
+          <option value="5">5단계 [변수] 속도를 점점 높이며 가속 주행하기</option>
+          <option value="6">6단계 [조건] 만약~아니면(If-Else) 스마트 갈림길</option>
+          <option value="7">7단계 [안전] 후진 경고음과 비상등 작동</option>
+          <option value="8">8단계 [AI] 머신러닝 카메라/소리 자율주행</option>
+        </select>
+
+        <button onclick="resetMissionStarter()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs border border-slate-300 transition flex items-center gap-1" title="현재 미션의 초기 뼈대 블록 상태로 되돌립니다">
+          <span>🔄</span><span>코딩 초기화</span>
+        </button>
+
+        <button onclick="clearWorkspace()" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs border border-rose-200 transition flex items-center gap-1" title="작업공간의 모든 블록을 비웁니다">
+          <span>🗑️</span><span>전체 비우기</span>
+        </button>
+
+        <button onclick="loadMissionSolution()" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs border border-indigo-200 transition flex items-center gap-1">
+          <span>✨</span><span>모범 예시 채우기</span>
+        </button>
+      </div>
+
+      <!-- 실행 / 정지 버튼 -->
+      <div class="flex items-center gap-2">
+        <button id="btnRunCode" onclick="runWorkspaceCode()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm shadow-md shadow-emerald-600/20 transition flex items-center gap-1.5">
+          <span>▶</span><span>코드 실행하기</span>
+        </button>
+        <button id="btnStopCode" onclick="stopWorkspaceCode()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm shadow-md shadow-rose-600/20 transition flex items-center gap-1.5">
+          <span>■</span><span>정지</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 메인 3단 워크스페이스 -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-5 py-3 grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+
+    <!-- [좌측 3컬럼] 블록 꾸러미 -->
+    <aside class="lg:col-span-3 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden max-h-[780px]">
+      <div class="px-3.5 py-2.5 bg-slate-800 text-white flex items-center justify-between">
+        <span class="font-extrabold text-xs sm:text-sm flex items-center gap-1.5">
+          <span>🧩</span><span>블록 꾸러미 (드래그 또는 클릭)</span>
+        </span>
+        <span class="text-[11px] text-slate-300">6개 카테고리</span>
+      </div>
+
+      <!-- 카테고리 탭 -->
+      <div id="categoryTabs" class="grid grid-cols-3 gap-1 p-2 bg-slate-100 border-b border-slate-200">
+        <button onclick="selectCategory('drive')" data-cat="drive" class="cat-btn px-2 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-600 text-white shadow-sm transition">🚗 주행/조향</button>
+        <button onclick="selectCategory('led')" data-cat="led" class="cat-btn px-2 py-1.5 rounded-xl text-xs font-bold bg-white text-slate-700 hover:bg-slate-50 transition">💡 LED/도트</button>
+        <button onclick="selectCategory('sound')" data-cat="sound" class="cat-btn px-2 py-1.5 rounded-xl text-xs font-bold bg-white text-slate-700 hover:bg-slate-50 transition">🎵 소리/악보</button>
+        <button onclick="selectCategory('flow')" data-cat="flow" class="cat-btn px-2 py-1.5 rounded-xl text-xs font-bold bg-white text-slate-700 hover:bg-slate-50 transition">🔁 흐름/조건</button>
+        <button onclick="selectCategory('var')" data-cat="var" class="cat-btn px-2 py-1.5 rounded-xl text-xs font-bold bg-white text-slate-700 hover:bg-slate-50 transition">🧮 변수/연산</button>
+        <button onclick="selectCategory('ai')" data-cat="ai" class="cat-btn px-2 py-1.5 rounded-xl text-xs font-bold bg-white text-slate-700 hover:bg-slate-50 transition">🤖 AI 머신러닝</button>
+      </div>
+
+      <!-- 블록 목록 컨테이너 -->
+      <div id="paletteList" class="p-3 space-y-2 overflow-y-auto flex-1 bg-slate-50/60">
+        <!-- JS로 렌더링 -->
+      </div>
+    </aside>
+
+    <!-- [중앙 5컬럼] 드래그 앤 드롭 블록 코딩 캔버스 -->
+    <section class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden max-h-[780px]">
+      <!-- 미션 안내 배너 -->
+      <div class="px-4 py-3 bg-gradient-to-r from-emerald-50 to-teal-50 border-b border-emerald-200 flex items-start justify-between gap-2">
+        <div class="space-y-0.5">
+          <div class="flex items-center gap-1.5">
+            <span class="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[11px] font-extrabold">미션 목표</span>
+            <h2 id="missionTitle" class="font-extrabold text-xs sm:text-sm text-slate-900">1단계 [입문] 전조등 켜고 사각형 주행하기</h2>
+          </div>
+          <p id="missionDesc" class="text-xs text-slate-600 leading-relaxed">전조등을 켜고 앞으로 2칸 이동한 뒤 오른쪽으로 90도 회전하는 동작을 4번 반복해 정확한 사각형을 그려보세요.</p>
+        </div>
+      </div>
+
+      <!-- 실시간 변수 & AI 상태 미니 바 -->
+      <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="font-bold text-slate-500">변수:</span>
+          <span class="px-2 py-0.5 rounded-md bg-orange-100 text-orange-800 font-bold mono">속도=<span id="varDisplay_speed">350</span></span>
+          <span class="px-2 py-0.5 rounded-md bg-orange-100 text-orange-800 font-bold mono">점수=<span id="varDisplay_score">0</span></span>
+          <span class="px-2 py-0.5 rounded-md bg-orange-100 text-orange-800 font-bold mono">단계=<span id="varDisplay_step">1</span></span>
+        </div>
+        <button onclick="switchRightTab('ai')" class="px-2.5 py-0.5 rounded-md bg-purple-100 hover:bg-purple-200 text-purple-900 font-extrabold transition flex items-center gap-1" title="우측 AI 머신러닝 학습 패널 열기">
+          <span>🤖 AI 인식:</span>
+          <span id="aiCurrentBadge">클래스 1 (출발)</span>
+        </button>
+      </div>
+
+      <!-- 블록 조립 영역 -->
+      <div id="workspaceDropRoot" class="flex-1 p-3.5 overflow-y-auto bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:16px_16px] relative">
+        <!-- 시작 모자(Hat) 블록 헤더 -->
+        <div class="hat-block inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 text-white font-extrabold text-xs">
+          <span>🚩</span><span>[코드 실행하기] 버튼을 클릭했을 때</span>
+        </div>
+
+        <!-- 조립된 블록 리스트 (틈새 없이 결합) -->
+        <div id="workspaceContainer" class="flex flex-col min-h-[340px] pb-16">
+          <!-- JS로 렌더링 -->
+        </div>
+      </div>
+
+      <!-- 하단 실행 로그 -->
+      <div class="px-3.5 py-2 bg-slate-900 text-emerald-300 text-xs mono flex items-center justify-between">
+        <div class="truncate">
+          <span class="text-slate-400 mr-1.5">&gt;</span><span id="executionLog">준비 완료! 블록을 드래그하거나 클릭하여 조립해 보세요.</span>
+        </div>
+        <span id="blockCountBadge" class="text-[11px] text-slate-400 shrink-0 ml-2">0개 블록</span>
+      </div>
+    </section>
+    <!-- [우측 4컬럼] 가상 시뮬레이터 / AI 머신러닝 / 리모컨 / 센서 & 패킷 모니터 -->
+    <aside class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden max-h-[780px]">
+      <!-- 우측 패널 탭 -->
+      <div class="grid grid-cols-4 bg-slate-100 border-b border-slate-200 p-1.5 gap-1">
+        <button onclick="switchRightTab('sim')" data-rtab="sim" class="rtab-btn py-1.5 rounded-xl text-xs font-extrabold bg-white text-teal-700 shadow-sm">🚘 가상 주행장</button>
+        <button onclick="switchRightTab('ai')" data-rtab="ai" class="rtab-btn py-1.5 rounded-xl text-xs font-bold text-purple-700 hover:bg-white/60">🤖 AI 학습</button>
+        <button onclick="switchRightTab('remote')" data-rtab="remote" class="rtab-btn py-1.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-white/60">🎮 리모컨</button>
+        <button onclick="switchRightTab('monitor')" data-rtab="monitor" class="rtab-btn py-1.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-white/60">📊 센서·패킷</button>
+      </div>
+
+      <!-- 탭 1: 가상 시뮬레이터 -->
+      <div id="rightTab_sim" class="p-3.5 flex-1 flex flex-col gap-3 overflow-y-auto">
+        <div class="relative rounded-2xl overflow-hidden border border-slate-300 bg-slate-800 shadow-inner h-[265px] shrink-0">
+          <canvas id="simCanvas" class="w-full h-full block"></canvas>
+          <div class="absolute top-2.5 left-2.5 bg-slate-900/80 backdrop-blur text-white px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-2">
+            <span>좌표: <span id="simPosText" class="text-emerald-300 mono">(0, 0)</span></span>
+            <span>각도: <span id="simAngleText" class="text-amber-300 mono">0°</span></span>
+          </div>
+          <button onclick="resetSimulatorState()" class="absolute top-2.5 right-2.5 bg-white/90 hover:bg-white text-slate-800 px-2.5 py-1 rounded-lg text-[11px] font-extrabold shadow">
+            위치 리셋
+          </button>
+        </div>
+
+        <!-- 가상 환경 시뮬레이션 버튼 -->
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="toggleSimObstacle()" class="py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+            <span>🚧</span><span id="obsBtnLabel">전방 장애물: 없음</span>
+          </button>
+          <button onclick="toggleSimTunnel()" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+            <span>🚇</span><span id="tunnelBtnLabel">터널(어두움): 밝음</span>
+          </button>
+        </div>
+
+        <!-- 8x8 도트 매트릭스 & LED 상태 카드 -->
+        <div class="bg-slate-900 rounded-2xl p-3 text-white flex items-center justify-between gap-3">
+          <div class="space-y-1.5 flex-1">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-emerald-300">💡 LED 및 8×8 도트 직접 그리기</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 text-[11px]">
+              <div class="bg-slate-800 p-1.5 rounded-lg text-center">
+                <div class="text-slate-400">전조등</div>
+                <div id="ledHeadBadge" class="font-bold text-slate-500">OFF</div>
+              </div>
+              <div class="bg-slate-800 p-1.5 rounded-lg text-center">
+                <div class="text-slate-400">후미등</div>
+                <div id="ledRearBadge" class="font-bold text-slate-500">OFF</div>
+              </div>
+              <div class="bg-slate-800 p-1.5 rounded-lg text-center">
+                <div class="text-slate-400">깜빡이</div>
+                <div id="ledTurnBadge" class="font-bold text-slate-500">OFF</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 pt-1">
+              <button onclick="setMatrixPreset('clear')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold">지우기</button>
+              <button onclick="invertCustomMatrix()" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold">반전</button>
+              <button onclick="addCustomMatrixBlockFromPreview()" class="flex-1 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold">+ 내 도트 블록 추가</button>
+            </div>
+          </div>
+          <div id="dotMatrixPreview" class="grid grid-cols-8 gap-1 p-2 bg-slate-950 rounded-xl border border-slate-700 shrink-0" title="칸을 클릭해 직접 도트 모양을 그려보세요">
+            <!-- JS로 64개 도트 생성 -->
+          </div>
+        </div>
+      </div>
+
+      <!-- 탭 2: AI 머신러닝 통합 학습실 -->
+      <div id="rightTab_ai" class="hidden p-3.5 flex-1 flex flex-col gap-3 overflow-y-auto">
+        <div class="bg-purple-50 rounded-xl p-3 border border-purple-200 space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 class="font-extrabold text-xs text-purple-950">🤖 카메라 &amp; 이미지 AI 머신러닝 학습실</h3>
+            <span id="aiCamStatusBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">카메라 대기중</span>
+          </div>
+          <div class="relative rounded-xl overflow-hidden bg-slate-900 aspect-video flex items-center justify-center border border-slate-300">
+            <video id="aiWebcam" autoplay playsinline muted class="w-full h-full object-cover hidden"></video>
+            <img id="aiPreviewImg" alt="테스트 이미지" class="w-full h-full object-contain hidden" />
+            <canvas id="aiSampleCanvas" width="16" height="12" class="hidden"></canvas>
+            <div id="aiCamPlaceholder" class="text-center p-3 text-slate-300 space-y-1.5">
+              <div class="text-2xl">📷 🖼️</div>
+              <p id="aiCamHelpText" class="text-[11px] leading-relaxed"><b>[📷 카메라 켜기]</b>로 웹캠을 연결하거나,<br/>각 클래스의 <b>[🖼️ 이미지 첨부]</b>로 사진을 추가하세요!</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button onclick="startAIWebcam()" class="py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs">📷 카메라 켜기</button>
+            <label class="py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs text-center cursor-pointer">
+              🔍 사진 판별
+              <input type="file" accept="image/*" class="hidden" onchange="predictFromImageFile(this)" />
+            </label>
+            <button onclick="loadDemoAIPreset()" class="py-2 rounded-xl bg-amber-300 hover:bg-amber-200 text-slate-900 font-extrabold text-xs">✨ 샘플 채우기</button>
+          </div>
+        </div>
+
+        <!-- 3개 클래스 학습 카드 (카메라 촬영 + 이미지 파일 첨부 + 썸네일 갤러리) -->
+        <div class="space-y-2">
+          <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <input id="aiClassName_0" type="text" value="클래스 1 (출발)" onchange="updateAIClassName(0, this.value)"
+                     class="flex-1 text-xs font-extrabold text-slate-800 bg-white px-2 py-1 rounded border border-slate-300" />
+              <span class="text-[11px] text-slate-500 shrink-0">이미지: <b id="aiCount_0" class="text-purple-700">0</b>장</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button onclick="captureAISample(0)" class="py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-[11px]">📷 카메라 촬영</button>
+              <label class="py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] text-center cursor-pointer">
+                🖼️ 이미지 첨부
+                <input type="file" accept="image/*" multiple class="hidden" onchange="uploadAISamples(0, this)" />
+              </label>
+              <button onclick="setSimulatedAIClass(0)" class="py-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold text-[11px]">▶ 신호 테스트</button>
+            </div>
+            <div id="aiThumbs_0" class="flex flex-wrap gap-1.5 pt-1 empty:hidden"></div>
+          </div>
+
+          <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <input id="aiClassName_1" type="text" value="클래스 2 (정지)" onchange="updateAIClassName(1, this.value)"
+                     class="flex-1 text-xs font-extrabold text-slate-800 bg-white px-2 py-1 rounded border border-slate-300" />
+              <span class="text-[11px] text-slate-500 shrink-0">이미지: <b id="aiCount_1" class="text-purple-700">0</b>장</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button onclick="captureAISample(1)" class="py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-[11px]">📷 카메라 촬영</button>
+              <label class="py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] text-center cursor-pointer">
+                🖼️ 이미지 첨부
+                <input type="file" accept="image/*" multiple class="hidden" onchange="uploadAISamples(1, this)" />
+              </label>
+              <button onclick="setSimulatedAIClass(1)" class="py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-900 font-bold text-[11px]">▶ 신호 테스트</button>
+            </div>
+            <div id="aiThumbs_1" class="flex flex-wrap gap-1.5 pt-1 empty:hidden"></div>
+          </div>
+
+          <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <input id="aiClassName_2" type="text" value="클래스 3 (회전)" onchange="updateAIClassName(2, this.value)"
+                     class="flex-1 text-xs font-extrabold text-slate-800 bg-white px-2 py-1 rounded border border-slate-300" />
+              <span class="text-[11px] text-slate-500 shrink-0">이미지: <b id="aiCount_2" class="text-purple-700">0</b>장</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button onclick="captureAISample(2)" class="py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-[11px]">📷 카메라 촬영</button>
+              <label class="py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] text-center cursor-pointer">
+                🖼️ 이미지 첨부
+                <input type="file" accept="image/*" multiple class="hidden" onchange="uploadAISamples(2, this)" />
+              </label>
+              <button onclick="setSimulatedAIClass(2)" class="py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[11px]">▶ 신호 테스트</button>
+            </div>
+            <div id="aiThumbs_2" class="flex flex-wrap gap-1.5 pt-1 empty:hidden"></div>
+          </div>
+
+          <!-- 모델 학습 버튼 및 초기화 -->
+          <div class="flex items-center gap-2 pt-1">
+            <button id="btnTrainAIModel" onclick="trainAIModel()" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 active:scale-95 text-white font-extrabold text-xs shadow-md flex items-center justify-center gap-1.5 transition">
+              <span>🧠</span><span id="btnTrainAIText">AI 모델 학습하기 (미학습)</span>
+            </button>
+            <button onclick="resetAIDataset()" class="px-3 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs">초기화</button>
+          </div>
+          <div id="aiTrainProgressWrap" class="hidden space-y-1">
+            <div class="flex justify-between text-[11px] font-bold text-purple-800">
+              <span id="aiTrainStatusLabel">특징 벡터 학습 중...</span>
+              <span id="aiTrainPctLabel" class="mono">0%</span>
+            </div>
+            <div class="w-full h-2 bg-purple-100 rounded-full overflow-hidden">
+              <div id="aiTrainProgressBar" class="h-full bg-purple-600 transition-all duration-150" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 실시간 AI 예측 결과 막대 -->
+        <div class="p-3 rounded-xl bg-slate-900 text-white space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-purple-300 font-bold">실시간 AI 판별 결과</span>
+            <span id="modalAIPrediction" class="px-2 py-0.5 rounded bg-purple-600 font-extrabold">클래스 1 (출발)</span>
+          </div>
+          <div class="space-y-1.5 text-[11px]">
+            <div>
+              <div class="flex justify-between mb-0.5"><span id="aiProbLabel_0">1. 클래스 1 (출발)</span><b id="aiProbVal_0" class="mono">95%</b></div>
+              <div class="w-full h-1.5 bg-slate-700 rounded-full overflow-hidden"><div id="aiProbBar_0" class="h-full bg-emerald-400 transition-all" style="width:95%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-0.5"><span id="aiProbLabel_1">2. 클래스 2 (정지)</span><b id="aiProbVal_1" class="mono">3%</b></div>
+              <div class="w-full h-1.5 bg-slate-700 rounded-full overflow-hidden"><div id="aiProbBar_1" class="h-full bg-rose-400 transition-all" style="width:3%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-0.5"><span id="aiProbLabel_2">3. 클래스 3 (회전)</span><b id="aiProbVal_2" class="mono">2%</b></div>
+              <div class="w-full h-1.5 bg-slate-700 rounded-full overflow-hidden"><div id="aiProbBar_2" class="h-full bg-amber-400 transition-all" style="width:2%"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 탭 3: 무선 리모컨 -->
+      <div id="rightTab_remote" class="hidden p-4 flex-1 flex flex-col justify-between gap-4 overflow-y-auto">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-extrabold text-sm text-slate-800">🎮 실시간 수동 조종 패드</h3>
+            <span class="text-xs font-bold text-teal-700">속도: <span id="remoteSpeedVal">400</span></span>
+          </div>
+          <input id="remoteSpeedSlider" type="range" min="150" max="800" step="50" value="400" oninput="document.getElementById('remoteSpeedVal').textContent=this.value" class="w-full accent-teal-600" />
+
+          <!-- 십자 방향키 -->
+          <div class="grid grid-cols-3 gap-2.5 max-w-[240px] mx-auto pt-2">
+            <div></div>
+            <button onpointerdown="manualDrive('forward')" onpointerup="manualDrive('stop')" onpointerleave="manualDrive('stop')" class="h-16 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-extrabold text-lg shadow-md flex flex-col items-center justify-center">
+              <span>▲</span><span class="text-[11px]">전진</span>
+            </button>
+            <div></div>
+
+            <button onpointerdown="manualDrive('left')" onpointerup="manualDrive('stop')" onpointerleave="manualDrive('stop')" class="h-16 rounded-2xl bg-teal-600 hover:bg-teal-500 active:scale-95 text-white font-extrabold text-lg shadow-md flex flex-col items-center justify-center">
+              <span>◀</span><span class="text-[11px]">좌회전</span>
+            </button>
+            <button onclick="manualDrive('stop')" class="h-16 rounded-2xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-extrabold text-sm shadow-md flex flex-col items-center justify-center">
+              <span>■</span><span class="text-[11px]">정지</span>
+            </button>
+            <button onpointerdown="manualDrive('right')" onpointerup="manualDrive('stop')" onpointerleave="manualDrive('stop')" class="h-16 rounded-2xl bg-teal-600 hover:bg-teal-500 active:scale-95 text-white font-extrabold text-lg shadow-md flex flex-col items-center justify-center">
+              <span>▶</span><span class="text-[11px]">우회전</span>
+            </button>
+
+            <div></div>
+            <button onpointerdown="manualDrive('backward')" onpointerup="manualDrive('stop')" onpointerleave="manualDrive('stop')" class="h-16 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-extrabold text-lg shadow-md flex flex-col items-center justify-center">
+              <span>▼</span><span class="text-[11px]">후진</span>
+            </button>
+            <div></div>
+          </div>
+        </div>
+
+        <!-- 퀵 액션 버튼 -->
+        <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200">
+          <button onclick="toggleQuickLED('head')" class="py-2.5 px-3 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs">💡 전조등 토글</button>
+          <button onclick="toggleQuickLED('hazard')" class="py-2.5 px-3 rounded-xl bg-orange-100 hover:bg-orange-200 text-orange-900 font-bold text-xs">🚨 비상등 토글</button>
+          <button onclick="playTone(523.25, 0.25); sendBuzzerByte(37)" class="py-2.5 px-3 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold text-xs">📣 경적 울리기</button>
+          <button onclick="setMatrixPreset('smile')" class="py-2.5 px-3 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold text-xs">😊 웃는 얼굴 도트</button>
+        </div>
+      </div>
+
+      <!-- 탭 4: 실시간 센서 & 28B 패킷 모니터 -->
+      <div id="rightTab_monitor" class="hidden p-3.5 flex-1 flex flex-col gap-3 overflow-y-auto">
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-200 space-y-2">
+          <h3 class="font-extrabold text-xs text-slate-800">📡 실시간 적외선(IR) &amp; 조도 센서 (56B 수신)</h3>
+          <div class="space-y-1.5 text-xs">
+            <div>
+              <div class="flex justify-between mb-0.5"><span>전방 좌측 (IR1)</span><b id="senVal_ir1" class="mono">0</b></div>
+              <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden"><div id="senBar_ir1" class="h-full bg-emerald-500 transition-all" style="width:0%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-0.5"><span>전방 중앙 (IR2)</span><b id="senVal_ir2" class="mono">0</b></div>
+              <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden"><div id="senBar_ir2" class="h-full bg-rose-500 transition-all" style="width:0%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-0.5"><span>전방 우측 (IR3)</span><b id="senVal_ir3" class="mono">0</b></div>
+              <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden"><div id="senBar_ir3" class="h-full bg-emerald-500 transition-all" style="width:0%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-0.5"><span>좌측면 (IR4) / 우측면 (IR5)</span><b id="senVal_side" class="mono">0 / 0</b></div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-0.5"><span>후방 (IR6)</span><b id="senVal_ir6" class="mono">0</b></div>
+            </div>
+            <div class="pt-1 border-t border-slate-200">
+              <div class="flex justify-between mb-0.5"><span>조도 센서 (CdS 밝기)</span><b id="senVal_cds" class="mono text-amber-700">650</b></div>
+              <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden"><div id="senBar_cds" class="h-full bg-amber-400 transition-all" style="width:65%"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 rounded-xl p-3 text-slate-200 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-cyan-400">📤 송신 패킷 28 Bytes (Hex, 체크섬 포함)</span>
+            <span class="text-[10px] text-slate-400">120ms 안정화 주기</span>
+          </div>
+          <div id="txHexDump" class="mono text-[11px] leading-relaxed text-emerald-300 break-all bg-slate-950 p-2 rounded-lg border border-slate-800">
+            02 1C 00 00 ...
+          </div>
+        </div>
+
+        <!-- 교실 25명 동시 수업 무선 연결 가이드 -->
+        <div class="bg-amber-50 rounded-xl p-3 border border-amber-200 text-xs space-y-1.5 text-amber-950">
+          <div class="font-extrabold flex items-center gap-1.5">
+            <span>🏫</span><span>교실 25명 동시 수업 무선 연결 꿀팁</span>
+          </div>
+          <ul class="list-disc pl-4 space-y-1 text-[11px] leading-relaxed text-amber-900">
+            <li><b>가장 추천:</b> <b>[🔌 USB 동글 / COM]</b> 방식은 1:1 전용 채널이라 25대가 동시에 켜져도 절대 혼선되거나 팅기지 않습니다.</li>
+            <li><b>BLE 무선 사용 시:</b> 25명이 한꺼번에 전원을 켜지 말고 <b>분단별(5~6명씩)로 순차 전원 ON</b> 하면 자기 차량을 1초 만에 찾을 수 있습니다.</li>
+            <li><b>혼잡 제어 내장:</b> 전파 간섭이 심한 교실에서도 패킷 겹침을 자동 방지하고 끊김 시 자동 재연결을 시도합니다.</li>
+          </ul>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- 드래그 고스트 요소 -->
+  <div id="dragGhost" class="hidden"></div>
+
+  <script>
+    /* =========================================================================
+       1. 전역 상태 & 알티노 라이트 28바이트/56바이트 통신 프로토콜 엔진
+    ========================================================================= */
+    const state = {
+      isRunning: false,
+      stopRequested: false,
+      currentCategory: 'drive',
+      currentMissionId: '1',
+      workspaceBlocks: [],
+      variables: {
+        speed: 350,
+        score: 0,
+        step: 1
+      },
+      // 차량 제어 상태
+      car: {
+        x: 0,
+        y: 0,
+        angle: -90, // -90도가 위쪽(북쪽) 전진 방향
+        leftSpeed: 0,
+        rightSpeed: 0,
+        steering: 0,
+        headlight: false,
+        rearlight: false,
+        leftTurn: false,
+        rightTurn: false,
+        buzzer: 0,
+        matrix: new Array(8).fill(0)
+      },
+      // 가상 시뮬레이터 환경
+      sim: {
+        hasObstacle: false,
+        isTunnel: false,
+        trail: []
+      },
+      // 센서 수신 값 (56B 파싱 결과)
+      sensors: {
+        ir1: 12,
+        ir2: 15,
+        ir3: 10,
+        ir4: 8,
+        ir5: 9,
+        ir6: 5,
+        cds: 650
+      },
+      // 하드웨어 연결 상태 (교실 25대 동시 환경 패킷 겹침 방지 및 자동 재연결 포함)
+      hw: {
+        type: 'sim', // 'sim' | 'serial' | 'ble'
+        port: null,
+        writer: null,
+        bleDevice: null,
+        bleTxChar: null,
+        isSending: false,
+        reconnecting: false,
+        txBuffer: new Uint8Array(28)
+      },
+      // AI 머신러닝 상태
+      ai: {
+        currentClass: 0,
+        confidence: 0.98,
+        isTrained: false,
+        classNames: ['클래스 1 (출발)', '클래스 2 (정지)', '클래스 3 (회전)'],
+        samples: [[], [], []], // 각 항목: { vec: number[], thumb: string }
+        webcamStream: null,
+        predictTimer: null
+      }
+    };
+
+    // 중첩 블록(자식 블록을 가질 수 있는 블록) 정의
+    const CONTAINER_TYPES = [
+      'repeat_n',
+      'repeat_until_obs',
+      'if_sensor_cmp',
+      'if_else_sensor',
+      'if_dark',
+      'if_var_cmp',
+      'ai_if_class',
+      'ai_if_else_class'
+    ];
+
+    function isContainerBlock(type) {
+      return CONTAINER_TYPES.includes(type);
+    }
+
+    function hasElseBranch(type) {
+      return type === 'if_else_sensor' || type === 'ai_if_else_class';
+    }
+
+    // 28바이트 송신 패킷 조립 (체크섬 포함)
+    function buildAltinoTxPacket() {
+      const tx = state.hw.txBuffer;
+      tx.fill(0);
+      tx[0] = 0x02; // STX
+      tx[1] = 0x1C; // Length = 28
+
+      // 조향 (tx[5])
+      tx[5] = state.car.steering & 0xFF;
+
+      // 우측 모터 (tx[6..7]), 좌측 모터 (tx[8..9]) - 16비트 부호 정수
+      const rSpd = Math.max(-1000, Math.min(1000, Math.round(state.car.rightSpeed)));
+      const lSpd = Math.max(-1000, Math.min(1000, Math.round(state.car.leftSpeed)));
+      tx[6] = (rSpd >> 8) & 0xFF;
+      tx[7] = rSpd & 0xFF;
+      tx[8] = (lSpd >> 8) & 0xFF;
+      tx[9] = lSpd & 0xFF;
+
+      // 8x8 도트 매트릭스 (tx[13..20])
+      for (let i = 0; i < 8; i++) {
+        tx[13 + i] = (state.car.matrix[i] || 0) & 0xFF;
+      }
+
+      // 부저 음계 (tx[21])
+      tx[21] = state.car.buzzer & 0xFF;
+
+      // LED 비트 플래그 (tx[23])
+      let ledByte = 0;
+      if (state.car.headlight) ledByte |= 0x03; // 전조등 좌/우
+      if (state.car.rearlight) ledByte |= 0x0C; // 후미등 좌/우
+      if (state.car.leftTurn)  ledByte |= 0x10; // 좌측 방향지시등
+      if (state.car.rightTurn) ledByte |= 0x20; // 우측 방향지시등
+      tx[23] = ledByte;
+
+      tx[27] = 0x03; // ETX
+
+      // 체크섬 계산 (tx[3]..tx[26] 합계의 하위 8비트)
+      let sum = 0;
+      for (let i = 3; i <= 26; i++) {
+        sum = (sum + tx[i]) & 0xFF;
+      }
+      tx[2] = sum;
+      return tx;
+    }
+
+    // 120ms 주기 통신 루프 (교실 다중 접속 전파 간섭 시 패킷 겹침 방지 잠금 적용)
+    setInterval(async () => {
+      const packet = buildAltinoTxPacket();
+
+      // Hex 모니터 업데이트
+      const hexEl = document.getElementById('txHexDump');
+      if (hexEl) {
+        hexEl.textContent = Array.from(packet).map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
+      }
+
+      // 이전 패킷 전송이 아직 진행 중이면 이번 턴은 건너뛰어 GATT/시리얼 충돌 방지
+      if (!state.hw.isSending) {
+        if (state.hw.type === 'serial' && state.hw.writer) {
+          state.hw.isSending = true;
+          try {
+            await state.hw.writer.write(packet);
+          } catch (e) {
+            console.warn('Serial write error:', e);
+          } finally {
+            state.hw.isSending = false;
+          }
+        } else if (state.hw.type === 'ble' && state.hw.bleTxChar) {
+          state.hw.isSending = true;
+          try {
+            if (state.hw.bleTxChar.properties.writeWithoutResponse) {
+              await state.hw.bleTxChar.writeValueWithoutResponse(packet);
+            } else {
+              await state.hw.bleTxChar.writeValue(packet);
+            }
+          } catch (e) {
+            console.warn('BLE write congestion skipped:', e);
+          } finally {
+            state.hw.isSending = false;
+          }
+        }
+      }
+
+      // 가상 시뮬레이터 물리 이동 계산 (120ms dt = 0.12s)
+      updateSimulatorPhysics(0.12);
+      updateSensorValues();
+      updateMonitorUI();
+    }, 120);
+
+    // Web Serial (USB 동글 / 블루투스 COM 포트) 연결
+    async function connectSerial() {
+      if (!('serial' in navigator)) {
+        logMsg('⚠️ 현재 브라우저(또는 미리보기 창)에서 Web Serial을 지원하지 않습니다. 크롬/엣지 브라우저에서 열어주세요.');
+        return;
+      }
+      try {
+        const port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 115200 });
+        state.hw.port = port;
+        state.hw.writer = port.writable.getWriter();
+        state.hw.type = 'serial';
+        state.hw.isSending = false;
+        updateConnBadge('USB 동글 / COM 연결됨 (안정)', true);
+        logMsg('✅ USB 동글 / COM 포트(115200bps)가 연결되었습니다! (25명 동시 수업 최적 모드)');
+        readSerialLoop(port);
+      } catch (err) {
+        logMsg('ℹ️ 시리얼 연결이 취소되었거나 권한이 차단되었습니다.');
+      }
+    }
+
+    async function readSerialLoop(port) {
+      let rxBuf = [];
+      try {
+        const reader = port.readable.getReader();
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (value) {
+            for (const b of value) {
+              rxBuf.push(b);
+              if (rxBuf.length >= 56) {
+                if (rxBuf[0] === 0x02 && rxBuf[55] === 0x03) {
+                  parseAltinoRx56(rxBuf);
+                  rxBuf = [];
+                } else {
+                  rxBuf.shift();
+                }
+              }
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('Serial read ended:', e);
+      }
+    }
+
+    function parseAltinoRx56(buf) {
+      state.sensors.ir1 = (buf[7] << 8) | buf[8];
+      state.sensors.ir2 = (buf[9] << 8) | buf[10];
+      state.sensors.ir3 = (buf[11] << 8) | buf[12];
+      state.sensors.ir4 = (buf[13] << 8) | buf[14];
+      state.sensors.ir5 = (buf[15] << 8) | buf[16];
+      state.sensors.ir6 = (buf[17] << 8) | buf[18];
+      state.sensors.cds = (buf[19] << 8) | buf[20];
+    }
+
+    async function setupBLEGattServices(device) {
+      const server = await device.gatt.connect();
+      const services = await server.getPrimaryServices();
+      for (const svc of services) {
+        const chars = await svc.getCharacteristics();
+        for (const ch of chars) {
+          if (ch.properties.write || ch.properties.writeWithoutResponse) {
+            state.hw.bleTxChar = ch;
+          }
+          if (ch.properties.notify) {
+            await ch.startNotifications();
+            ch.addEventListener('characteristicvaluechanged', (ev) => {
+              const arr = new Uint8Array(ev.target.value.buffer);
+              if (arr.length >= 56) parseAltinoRx56(arr);
+            });
+          }
+        }
+      }
+    }
+
+    // Web Bluetooth (BLE 무선 직접 연결 - 교실 혼잡 필터링 + 끊김 시 자동 재연결)
+    async function connectBLE() {
+      if (!('bluetooth' in navigator)) {
+        logMsg('⚠️ 현재 브라우저(또는 미리보기 창)에서 Web Bluetooth를 지원하지 않습니다. 크롬/엣지에서 열어주세요.');
+        return;
+      }
+      try {
+        const device = await navigator.bluetooth.requestDevice({
+          filters: [
+            { namePrefix: 'ALTINO' },
+            { namePrefix: 'Altino' },
+            { namePrefix: 'altino' },
+            { namePrefix: 'BT' },
+            { namePrefix: 'HMSoft' },
+            { namePrefix: 'MLT' },
+            { services: ['6e400001-b5a3-f393-e0a9-e50e24dcca9e'] },
+            { services: ['0000ffe0-0000-1000-8000-00805f9b34fb'] }
+          ],
+          optionalServices: [
+            '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+            '0000ffe0-0000-1000-8000-00805f9b34fb'
+          ]
+        });
+
+        await setupBLEGattServices(device);
+        state.hw.bleDevice = device;
+        state.hw.type = 'ble';
+        state.hw.isSending = false;
+
+        // 교실 전파 간섭으로 BLE 연결이 끊어졌을 때 자동 3회 재연결 시도
+        device.addEventListener('gattserverdisconnected', async () => {
+          if (state.hw.reconnecting) return;
+          state.hw.reconnecting = true;
+          state.hw.bleTxChar = null;
+          updateConnBadge('BLE 재연결 시도 중...', false);
+          logMsg('⚠️ 교실 무선 간섭으로 BLE 연결이 잠시 끊어졌습니다. 자동 재연결을 시도합니다...');
+
+          for (let attempt = 1; attempt <= 3; attempt++) {
+            try {
+              await new Promise(r => setTimeout(r, 700 * attempt));
+              await setupBLEGattServices(device);
+              state.hw.reconnecting = false;
+              state.hw.isSending = false;
+              updateConnBadge(`BLE 재연결됨 (${device.name || 'ALTINO'})`, true);
+              logMsg(`✅ BLE 자동 재연결 성공! (${attempt}회차 시도)`);
+              return;
+            } catch (err) {
+              console.warn(`BLE reconnect attempt ${attempt} failed:`, err);
+            }
+          }
+          state.hw.reconnecting = false;
+          state.hw.type = 'sim';
+          updateConnBadge('연결 끊김 (가상 모드 전환)', false);
+          logMsg('❌ BLE 자동 재연결에 실패했습니다. [📡 BLE 무선] 버튼을 다시 눌러 연결해 주세요.');
+        });
+
+        updateConnBadge(`BLE 연결됨 (${device.name || 'ALTINO'})`, true);
+        logMsg(`✅ BLE 무선 연결 성공: ${device.name || '알티노 라이트'} (끊김 자동 복구 활성)`);
+      } catch (err) {
+        logMsg('ℹ️ BLE 연결이 취소되었거나 주변에서 알티노 기기를 찾지 못했습니다.');
+      }
+    }
+
+    function updateConnBadge(text, connected) {
+      document.getElementById('connStatusText').textContent = text;
+      const dot = document.getElementById('connDot');
+      dot.className = connected
+        ? 'w-2.5 h-2.5 rounded-full bg-emerald-300'
+        : 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+    }
+
+    /* =========================================================================
+       2. 블록 팔레트 정의 (6대 카테고리 · 풍부한 블록 구성)
+    ========================================================================= */
+    const PALETTE_BLOCKS = {
+      drive: [
+        {
+          type: 'move_forward',
+          color: 'bg-emerald-600 border-emerald-700',
+          label: '앞으로 가기 (칸/cm/초)',
+          defaultParams: { speed: 350, amount: 2, unit: 'grid' },
+          render: (p) => `앞으로 속도 ${numInput('speed', p.speed, 100, 800, 50)} 로 ${numInput('amount', p.amount ?? p.sec ?? 2, 0.1, 200, 0.5)} ${selInput('unit', p.unit || 'grid', [['grid','칸'],['cm','cm'],['sec','초']])} 이동`
+        },
+        {
+          type: 'move_backward',
+          color: 'bg-emerald-600 border-emerald-700',
+          label: '뒤로 가기 (칸/cm/초)',
+          defaultParams: { speed: 300, amount: 1, unit: 'grid' },
+          render: (p) => `뒤로 속도 ${numInput('speed', p.speed, 100, 800, 50)} 로 ${numInput('amount', p.amount ?? p.sec ?? 1, 0.1, 200, 0.5)} ${selInput('unit', p.unit || 'grid', [['grid','칸'],['cm','cm'],['sec','초']])} 이동`
+        },
+        {
+          type: 'turn_angle',
+          color: 'bg-teal-600 border-teal-700',
+          label: '제자리 방향 회전하기 (각도)',
+          defaultParams: { dir: 'right', deg: 90 },
+          render: (p) => `${selInput('dir', p.dir, [['right','오른쪽'],['left','왼쪽']])} 으로 ${numInput('deg', p.deg, 15, 360, 15)} 도 회전`
+        },
+        {
+          type: 'turn_around',
+          color: 'bg-teal-600 border-teal-700',
+          label: '뒤로 돌기 (180도 유턴)',
+          defaultParams: {},
+          render: () => `뒤로 돌기 (180도 유턴)`
+        },
+        {
+          type: 'steer_drive',
+          color: 'bg-teal-600 border-teal-700',
+          label: '조향 핸들 꺾으며 주행',
+          defaultParams: { steer: 'left', speed: 350, sec: 1 },
+          render: (p) => `핸들 ${selInput('steer', p.steer, [['center','직진(0)'],['left','좌회전(-60)'],['right','우회전(+60)']])} 로 속도 ${numInput('speed', p.speed, -800, 800, 50)} , ${numInput('sec', p.sec, 0.1, 10, 0.1)} 초 주행`
+        },
+        {
+          type: 'set_steering',
+          color: 'bg-teal-700 border-teal-800',
+          label: '조향 각도만 설정하기',
+          defaultParams: { angle: 0 },
+          render: (p) => `앞바퀴 조향 각도를 ${numInput('angle', p.angle, -120, 120, 15)} 로 정하기`
+        },
+        {
+          type: 'set_wheels',
+          color: 'bg-teal-700 border-teal-800',
+          label: '양바퀴 속도 정하기 (계속 주행)',
+          defaultParams: { left: 350, right: 350 },
+          render: (p) => `왼쪽 바퀴 ${numInput('left', p.left, -800, 800, 50)} , 오른쪽 바퀴 ${numInput('right', p.right, -800, 800, 50)} 설정`
+        },
+        {
+          type: 'set_wheels_var',
+          color: 'bg-teal-700 border-teal-800',
+          label: '변수 속도로 전진하기',
+          defaultParams: { varName: 'speed', amount: 1, unit: 'grid' },
+          render: (p) => `변수 ${selInput('varName', p.varName, [['speed','속도'],['score','점수']])} 만큼 앞으로 ${numInput('amount', p.amount ?? p.sec ?? 1, 0.1, 100, 0.5)} ${selInput('unit', p.unit || 'grid', [['grid','칸'],['cm','cm'],['sec','초']])} 이동`
+        },
+        {
+          type: 'stop_car',
+          color: 'bg-rose-600 border-rose-700',
+          label: '자동차 즉시 정지하기',
+          defaultParams: {},
+          render: () => `자동차 즉시 정지하기`
+        }
+      ],
+      led: [
+        {
+          type: 'headlight',
+          color: 'bg-amber-500 border-amber-600',
+          label: '전조등 켜기/끄기',
+          defaultParams: { state: 'on' },
+          render: (p) => `전조등 ${selInput('state', p.state, [['on','켜기'],['off','끄기']])}`
+        },
+        {
+          type: 'rearlight',
+          color: 'bg-amber-500 border-amber-600',
+          label: '후미등(브레이크등) 켜기/끄기',
+          defaultParams: { state: 'on' },
+          render: (p) => `후미등 ${selInput('state', p.state, [['on','켜기'],['off','끄기']])}`
+        },
+        {
+          type: 'turn_signal',
+          color: 'bg-amber-600 border-amber-700',
+          label: '방향지시등(깜빡이) 제어',
+          defaultParams: { side: 'left', state: 'on' },
+          render: (p) => `${selInput('side', p.side, [['left','왼쪽 깜빡이'],['right','오른쪽 깜빡이']])} ${selInput('state', p.state, [['on','켜기'],['off','끄기']])}`
+        },
+        {
+          type: 'hazard',
+          color: 'bg-orange-600 border-orange-700',
+          label: '비상등 켜기/끄기',
+          defaultParams: { state: 'on' },
+          render: (p) => `비상등(양쪽 깜빡이) ${selInput('state', p.state, [['on','켜기'],['off','끄기']])}`
+        },
+        {
+          type: 'blink_hazard',
+          color: 'bg-orange-600 border-orange-700',
+          label: '비상등 N회 깜빡이기',
+          defaultParams: { times: 3 },
+          render: (p) => `비상등 ${numInput('times', p.times, 1, 10, 1)} 회 깜빡이기`
+        },
+        {
+          type: 'matrix',
+          color: 'bg-yellow-600 border-yellow-700',
+          label: '8×8 도트 표정·아이콘 출력',
+          defaultParams: { icon: 'smile' },
+          render: (p) => `8×8 도트에 ${selInput('icon', p.icon, [
+            ['smile','😊 웃는 얼굴'],
+            ['heart','❤️ 하트'],
+            ['arrow_up','⬆️ 위 화살표'],
+            ['arrow_left','⬅️ 왼쪽 화살표'],
+            ['arrow_right','➡️ 오른쪽 화살표'],
+            ['stop','✖️ 정지 X'],
+            ['clear','⬛ 모두 지우기']
+          ])} 표시`
+        },
+        {
+          type: 'matrix_char',
+          color: 'bg-yellow-600 border-yellow-700',
+          label: '8×8 도트 문자·숫자 출력',
+          defaultParams: { ch: 'A' },
+          render: (p) => `8×8 도트에 문자 ${selInput('ch', p.ch, [
+            ['A','A'],['B','B'],['C','C'],['S','S'],['O','O'],['K','K'],['1','1'],['2','2'],['3','3']
+          ])} 출력`
+        },
+        {
+          type: 'matrix_pixel',
+          color: 'bg-yellow-700 border-yellow-800',
+          label: '8×8 도트 좌표(X,Y) 점등',
+          defaultParams: { x: 4, y: 4, state: 'on' },
+          render: (p) => `도트 X:${numInput('x', p.x, 1, 8, 1)} , Y:${numInput('y', p.y, 1, 8, 1)} ${selInput('state', p.state, [['on','켜기'],['off','끄기']])}`
+        },
+        {
+          type: 'matrix_custom',
+          color: 'bg-yellow-600 border-yellow-700',
+          label: '🎨 나만의 8×8 도트 직접 그리기',
+          defaultParams: { rows: [0x00, 0x24, 0x24, 0x00, 0x42, 0x3C, 0x00, 0x00] },
+          render: (p) => renderCustomMatrixBlockEditor(p)
+        },
+        {
+          type: 'all_led_off',
+          color: 'bg-slate-600 border-slate-700',
+          label: '모든 LED 및 도트 끄기',
+          defaultParams: {},
+          render: () => `모든 LED 및 도트 끄기`
+        }
+      ],
+      sound: [
+        {
+          type: 'play_note_beat',
+          color: 'bg-sky-600 border-sky-700',
+          label: '옥타브·계이름·박자 연주',
+          defaultParams: { octave: 4, note: 1, beatType: 'quarter', bpm: 120 },
+          render: (p) => `${selInput('octave', p.octave, [[3,'3옥타브'],[4,'4옥타브'],[5,'5옥타브'],[6,'6옥타브']])} ${selInput('note', p.note, [
+            [1,'도(C)'],[2,'도#(C#)'],[3,'레(D)'],[4,'레#(D#)'],[5,'미(E)'],[6,'파(F)'],
+            [7,'파#(F#)'],[8,'솔(G)'],[9,'솔#(G#)'],[10,'라(A)'],[11,'라#(A#)'],[12,'시(B)']
+          ])} 음을 ${selInput('beatType', p.beatType, [
+            ['whole','온음표(4박)'],
+            ['half','2분음표(2박)'],
+            ['quarter','4분음표(1박)'],
+            ['eighth','8분음표(0.5박)'],
+            ['sixteenth','16분음표(0.25박)']
+          ])} 연주`
+        },
+        {
+          type: 'rest_beat',
+          color: 'bg-sky-500 border-sky-600',
+          label: '박자만큼 쉼표',
+          defaultParams: { beatType: 'quarter', bpm: 120 },
+          render: (p) => `${selInput('beatType', p.beatType, [
+            ['whole','온쉼표(4박)'],
+            ['half','2분쉼표(2박)'],
+            ['quarter','4분쉼표(1박)'],
+            ['eighth','8분쉼표(0.5박)']
+          ])} 동안 쉬기`
+        },
+        {
+          type: 'play_melody_preset',
+          color: 'bg-sky-700 border-sky-800',
+          label: '동요·효과음 멜로디 자동 연주',
+          defaultParams: { song: 'school' },
+          render: (p) => `${selInput('song', p.song, [
+            ['school','🎵 학교종이 땡땡땡'],
+            ['twinkle','⭐ 작은 별'],
+            ['fanfare','🎉 미션 성공 팡파레'],
+            ['alert','🚨 후진 경고 비프음']
+          ])} 연주하기`
+        },
+        {
+          type: 'horn_beep',
+          color: 'bg-cyan-600 border-cyan-700',
+          label: '자동차 경적(빵빵!) 울리기',
+          defaultParams: { count: 2 },
+          render: (p) => `자동차 경적(빵빵!) ${numInput('count', p.count, 1, 5, 1)} 회 울리기`
+        },
+        {
+          type: 'siren',
+          color: 'bg-blue-600 border-blue-700',
+          label: '경찰차 사이렌 울리기',
+          defaultParams: { times: 2 },
+          render: (p) => `경찰차 사이렌 ${numInput('times', p.times, 1, 5, 1)} 회 울리기`
+        }
+      ],
+      flow: [
+        {
+          type: 'wait_sec',
+          color: 'bg-indigo-500 border-indigo-600',
+          label: '초 기다리기',
+          defaultParams: { sec: 0.5 },
+          render: (p) => `${numInput('sec', p.sec, 0.1, 10, 0.1)} 초 기다리기`
+        },
+        {
+          type: 'repeat_n',
+          color: 'bg-indigo-600 border-indigo-700',
+          label: 'N번 반복하기',
+          defaultParams: { times: 4 },
+          render: (p) => `아래 블록을 ${numInput('times', p.times, 1, 20, 1)} 번 반복하기`
+        },
+        {
+          type: 'repeat_until_obs',
+          color: 'bg-indigo-700 border-indigo-800',
+          label: '장애물 만날 때까지 반복하기',
+          defaultParams: { threshold: 150 },
+          render: (p) => `전방 장애물 > ${numInput('threshold', p.threshold, 30, 800, 10)} 될 때까지 반복`
+        },
+        {
+          type: 'if_sensor_cmp',
+          color: 'bg-violet-600 border-violet-700',
+          label: '만약 센서값이 ~라면',
+          defaultParams: { sensor: 'ir2', op: '>', threshold: 150 },
+          render: (p) => `만약 ${selInput('sensor', p.sensor, [
+            ['ir2','전방 중앙 센서'],
+            ['ir1','전방 좌측 센서'],
+            ['ir3','전방 우측 센서'],
+            ['ir4','좌측면 센서'],
+            ['ir5','우측면 센서'],
+            ['ir6','후방 센서'],
+            ['cds','조도(밝기) 센서']
+          ])} ${selInput('op', p.op, [['>','> (큼)'],['<','< (작음)']])} ${numInput('threshold', p.threshold, 10, 1000, 10)} 이라면`
+        },
+        {
+          type: 'if_else_sensor',
+          color: 'bg-violet-700 border-violet-800',
+          label: '만약 장애물 ~라면 / 아니면',
+          defaultParams: { threshold: 150 },
+          render: (p) => `만약 전방 장애물 > ${numInput('threshold', p.threshold, 20, 800, 10)} 이라면 (아니면 분기)`
+        },
+        {
+          type: 'if_dark',
+          color: 'bg-violet-600 border-violet-700',
+          label: '만약 어두워지면 (터널)',
+          defaultParams: { threshold: 250 },
+          render: (p) => `만약 조도 센서 < ${numInput('threshold', p.threshold, 50, 800, 20)} (어두움) 이라면`
+        }
+      ],
+      var: [
+        {
+          type: 'set_var',
+          color: 'bg-orange-600 border-orange-700',
+          label: '변수를 값으로 정하기',
+          defaultParams: { varName: 'speed', value: 300 },
+          render: (p) => `변수 ${selInput('varName', p.varName, [['speed','속도'],['score','점수'],['step','단계']])} 을(를) ${numInput('value', p.value, -1000, 1000, 10)} 으로 정하기`
+        },
+        {
+          type: 'change_var',
+          color: 'bg-orange-600 border-orange-700',
+          label: '변수에 값만큼 더하기',
+          defaultParams: { varName: 'speed', delta: 100 },
+          render: (p) => `변수 ${selInput('varName', p.varName, [['speed','속도'],['score','점수'],['step','단계']])} 에 ${numInput('delta', p.delta, -500, 500, 10)} 만큼 더하기`
+        },
+        {
+          type: 'calc_var',
+          color: 'bg-orange-700 border-orange-800',
+          label: '변수 사칙연산 (+, -, ×, ÷)',
+          defaultParams: { varName: 'score', op: '*', operand: 2 },
+          render: (p) => `변수 ${selInput('varName', p.varName, [['speed','속도'],['score','점수'],['step','단계']])} 에 ${selInput('op', p.op, [['+','+'],[ '-', '-' ],['*','×'],['/','÷']])} ${numInput('operand', p.operand, -100, 500, 1)} 계산하기`
+        },
+        {
+          type: 'set_var_sensor',
+          color: 'bg-amber-600 border-amber-700',
+          label: '센서 값을 변수에 저장하기',
+          defaultParams: { varName: 'score', sensor: 'ir2' },
+          render: (p) => `변수 ${selInput('varName', p.varName, [['speed','속도'],['score','점수'],['step','단계']])} 에 ${selInput('sensor', p.sensor, [['ir2','전방 센서'],['cds','조도 센서']])} 값 저장`
+        },
+        {
+          type: 'set_var_random',
+          color: 'bg-orange-700 border-orange-800',
+          label: '변수에 무작위 수 정하기',
+          defaultParams: { varName: 'speed', min: 200, max: 600 },
+          render: (p) => `변수 ${selInput('varName', p.varName, [['speed','속도'],['score','점수']])} 에 ${numInput('min', p.min, 0, 500, 50)} ~ ${numInput('max', p.max, 100, 900, 50)} 무작위 수`
+        },
+        {
+          type: 'if_var_cmp',
+          color: 'bg-amber-700 border-amber-800',
+          label: '만약 변수값이 ~라면',
+          defaultParams: { varName: 'score', op: '>=', value: 3 },
+          render: (p) => `만약 변수 ${selInput('varName', p.varName, [['speed','속도'],['score','점수'],['step','단계']])} ${selInput('op', p.op, [['>=','>='],['<=','<='],['==','==']])} ${numInput('value', p.value, -1000, 1000, 1)} 이라면`
+        }
+      ],
+      ai: [
+        {
+          type: 'ai_open_trainer',
+          color: 'bg-purple-600 border-purple-700',
+          label: 'AI 머신러닝 학습 패널 열기',
+          defaultParams: {},
+          render: () => `🤖 우측 [AI 학습] 패널 열기`
+        },
+        {
+          type: 'ai_sim_trigger',
+          color: 'bg-purple-600 border-purple-700',
+          label: '가상 AI 인식 신호 바꾸기',
+          defaultParams: { classIdx: 0 },
+          render: (p) => `가상 AI 인식 결과를 ${selInput('classIdx', p.classIdx, [
+            [0,'클래스 1 (출발)'],
+            [1,'클래스 2 (정지)'],
+            [2,'클래스 3 (회전)']
+          ])} 로 전환`
+        },
+        {
+          type: 'ai_if_class',
+          color: 'bg-purple-700 border-purple-800',
+          label: '만약 AI 인식 결과가 ~라면',
+          defaultParams: { classIdx: 0 },
+          render: (p) => `만약 AI 인식 결과가 ${selInput('classIdx', p.classIdx, [
+            [0,'클래스 1 (출발)'],
+            [1,'클래스 2 (정지)'],
+            [2,'클래스 3 (회전)']
+          ])} 이라면`
+        },
+        {
+          type: 'ai_if_else_class',
+          color: 'bg-fuchsia-700 border-fuchsia-800',
+          label: '만약 AI 결과가 ~라면 / 아니면',
+          defaultParams: { classIdx: 0 },
+          render: (p) => `만약 AI 결과가 ${selInput('classIdx', p.classIdx, [
+            [0,'클래스 1 (출발)'],
+            [1,'클래스 2 (정지)'],
+            [2,'클래스 3 (회전)']
+          ])} 이라면 (아니면 분기)`
+        },
+        {
+          type: 'ai_speak_wait',
+          color: 'bg-pink-600 border-pink-700',
+          label: '🔊 AI 음성으로 말하기 (기다리기)',
+          defaultParams: { text: '출발합니다! 안전 운전하세요.', rate: 1.0 },
+          render: (p) => `🔊 ${textInput('text', p.text, 'w-32')} 말하기 (속도 ${selInput('rate', p.rate ?? 1.0, [[0.5,'매우 느리게(0.5x)'],[0.75,'느리게(0.75x)'],[1.0,'보통(1.0x)'],[1.4,'빠르게(1.4x)'],[1.8,'매우 빠르게(1.8x)']])}) <button type="button" onclick="testVoicePreview(this)" onpointerdown="event.stopPropagation()" class="ml-1 px-1.5 py-0.5 rounded bg-white/25 hover:bg-white/40 text-white text-[10px] font-extrabold">🔊듣기</button>`
+        },
+        {
+          type: 'ai_speak_async',
+          color: 'bg-pink-500 border-pink-600',
+          label: '🔊 말하면서 동시에 다음 실행',
+          defaultParams: { text: '장애물을 피해 갑니다!', rate: 1.0 },
+          render: (p) => `🔊 ${textInput('text', p.text, 'w-32')} 말하며 주행 (속도 ${selInput('rate', p.rate ?? 1.0, [[0.5,'매우 느리게(0.5x)'],[0.75,'느리게(0.75x)'],[1.0,'보통(1.0x)'],[1.4,'빠르게(1.4x)'],[1.8,'매우 빠르게(1.8x)']])}) <button type="button" onclick="testVoicePreview(this)" onpointerdown="event.stopPropagation()" class="ml-1 px-1.5 py-0.5 rounded bg-white/25 hover:bg-white/40 text-white text-[10px] font-extrabold">🔊듣기</button>`
+        },
+        {
+          type: 'ai_speak_result',
+          color: 'bg-rose-600 border-rose-700',
+          label: '🔊 현재 AI 인식 결과 말하기',
+          defaultParams: { rate: 1.0 },
+          render: (p) => `🔊 AI 인식 결과 말하기 (속도 ${selInput('rate', p.rate ?? 1.0, [[0.5,'매우 느리게(0.5x)'],[0.75,'느리게(0.75x)'],[1.0,'보통(1.0x)'],[1.4,'빠르게(1.4x)'],[1.8,'매우 빠르게(1.8x)']])}) <button type="button" onclick="testVoicePreview(this)" onpointerdown="event.stopPropagation()" class="ml-1 px-1.5 py-0.5 rounded bg-white/25 hover:bg-white/40 text-white text-[10px] font-extrabold">🔊듣기</button>`
+        }
+      ]
+    };
+
+    // 팔레트에서 블록 정의 찾기 헬퍼
+    function getBlockDef(type) {
+      for (const cat of Object.keys(PALETTE_BLOCKS)) {
+        const found = PALETTE_BLOCKS[cat].find(b => b.type === type);
+        if (found) return found;
+      }
+      return null;
+    }
+
+    function numInput(key, val, min, max, step) {
+      return `<input type="number" data-param="${key}" value="${val}" min="${min}" max="${max}" step="${step}"
+        onclick="event.stopPropagation()" onpointerdown="event.stopPropagation()"
+        onchange="updateBlockParam(this)"
+        class="w-14 px-1.5 py-0.5 rounded bg-white/95 text-slate-900 font-extrabold text-center text-xs border border-black/15 focus:outline-none" />`;
+    }
+
+    function selInput(key, val, options) {
+      const opts = options.map(([v, label]) => `<option value="${v}" ${String(v) === String(val) ? 'selected' : ''}>${label}</option>`).join('');
+      return `<select data-param="${key}"
+        onclick="event.stopPropagation()" onpointerdown="event.stopPropagation()"
+        onchange="updateBlockParam(this)"
+        class="px-1.5 py-0.5 rounded bg-white/95 text-slate-900 font-extrabold text-xs border border-black/15 focus:outline-none">${opts}</select>`;
+    }
+
+    function textInput(key, val, widthClass = 'w-32') {
+      const safeVal = String(val ?? '').replace(/"/g, '&quot;');
+      return `<input type="text" data-param="${key}" value="${safeVal}"
+        onclick="event.stopPropagation()" onpointerdown="event.stopPropagation()"
+        onchange="updateBlockParam(this)"
+        class="${widthClass} px-2 py-0.5 rounded bg-white/95 text-slate-900 font-bold text-xs border border-black/15 focus:outline-none" />`;
+    }
+
+    function renderCustomMatrixBlockEditor(p) {
+      const rows = Array.isArray(p.rows) && p.rows.length === 8 ? p.rows : [0, 0, 0, 0, 0, 0, 0, 0];
+      let cells = '';
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const on = (rows[r] & (1 << (7 - c))) !== 0;
+          cells += `<span onclick="toggleBlockMatrixCell(event, this, ${r}, ${c})" onpointerdown="event.stopPropagation()"
+            class="w-2.5 h-2.5 rounded-[2px] cursor-pointer transition-colors ${on ? 'bg-emerald-300 shadow-[0_0_4px_#6ee7b7]' : 'bg-slate-900/60 hover:bg-slate-800'}"></span>`;
+        }
+      }
+      return `
+        <div class="inline-flex items-center gap-2.5 py-0.5">
+          <span>내 도트 그리기:</span>
+          <div class="inline-grid grid-cols-8 gap-0.5 p-1.5 rounded-lg bg-slate-950/80 border border-white/25">${cells}</div>
+        </div>
+      `;
+    }
+
+    function toggleBlockMatrixCell(e, cellEl, r, c) {
+      e.stopPropagation();
+      const blockEl = cellEl.closest('[data-block-id]');
+      if (!blockEl) return;
+      const blk = findBlockById(state.workspaceBlocks, blockEl.dataset.blockId);
+      if (!blk) return;
+      if (!Array.isArray(blk.params.rows) || blk.params.rows.length !== 8) {
+        blk.params.rows = [0, 0, 0, 0, 0, 0, 0, 0];
+      }
+      blk.params.rows[r] ^= (1 << (7 - c));
+      applyMatrixRows(blk.params.rows);
+      renderWorkspace();
+    }
+
+    function getListByPath(path) {
+      if (path === 'root') return state.workspaceBlocks;
+      const parts = path.split('.');
+      // format: root.<id>.children or root.<id>.elseChildren
+      let cur = state.workspaceBlocks;
+      for (let i = 1; i < parts.length; i += 2) {
+        const blkId = parts[i];
+        const branch = parts[i + 1];
+        const found = cur.find(b => b.id === blkId);
+        if (!found) return state.workspaceBlocks;
+        cur = found[branch];
+      }
+      return cur;
+    }
+
+    function updateBlockCount() {
+      function countAll(list) {
+        let c = 0;
+        for (const b of list) {
+          c++;
+          if (b.children) c += countAll(b.children);
+          if (b.elseChildren) c += countAll(b.elseChildren);
+        }
+        return c;
+      }
+      document.getElementById('blockCountBadge').textContent = `${countAll(state.workspaceBlocks)}개 블록`;
+    }
+
+    // 드래그 앤 드롭 상태 관리 (마우스 + 터치 포인터 통합)
+    const dragState = {
+      active: false,
+      hasMoved: false,
+      source: null, // 'palette' | 'workspace'
+      blockType: null,
+      blockId: null,
+      startX: 0,
+      startY: 0,
+      targetPath: null,
+      targetIndex: null
+    };
+
+    function startPaletteDrag(e, type) {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      dragState.active = true;
+      dragState.hasMoved = false;
+      dragState.source = 'palette';
+      dragState.blockType = type;
+      dragState.blockId = null;
+      dragState.startX = e.clientX;
+      dragState.startY = e.clientY;
+    }
+
+    function startWorkspaceDrag(e, blockId, listPath, index) {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON') return;
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      // 중첩 블록(반복하기·만약 내부)을 잡았을 때 바깥 부모 블록까지 같이 잡히는 버그 방지
+      e.stopPropagation();
+      e.preventDefault();
+      dragState.active = true;
+      dragState.hasMoved = false;
+      dragState.source = 'workspace';
+      dragState.blockId = blockId;
+      dragState.sourceListPath = listPath;
+      dragState.startX = e.clientX;
+      dragState.startY = e.clientY;
+    }
+
+    window.addEventListener('pointermove', (e) => {
+      if (!dragState.active) return;
+      const dx = Math.abs(e.clientX - dragState.startX);
+      const dy = Math.abs(e.clientY - dragState.startY);
+      if (!dragState.hasMoved && (dx > 3 || dy > 3)) {
+        dragState.hasMoved = true;
+        showDragGhost();
+        if (dragState.source === 'workspace' && dragState.blockId) {
+          const srcEl = document.getElementById('dom_' + dragState.blockId);
+          if (srcEl) srcEl.classList.add('dragging-source');
+        }
+      }
+      if (!dragState.hasMoved) return;
+
+      const ghost = document.getElementById('dragGhost');
+      ghost.style.left = (e.clientX + 14) + 'px';
+      ghost.style.top = (e.clientY + 10) + 'px';
+
+      const wsRect = document.getElementById('workspaceDropRoot').getBoundingClientRect();
+      const insideWs = (
+        e.clientX >= wsRect.left &&
+        e.clientX <= wsRect.right &&
+        e.clientY >= wsRect.top &&
+        e.clientY <= wsRect.bottom
+      );
+      if (insideWs) {
+        highlightClosestDropSlot(e.clientX, e.clientY);
+      } else {
+        clearDropHighlights();
+        dragState.targetPath = null;
+        dragState.targetIndex = null;
+      }
+    });
+
+    function finalizeDragDrop(e) {
+      if (!dragState.active) return;
+      dragState.active = false;
+      const wasMoved = dragState.hasMoved;
+      hideDragGhost();
+      clearDropHighlights();
+      document.querySelectorAll('.dragging-source').forEach(el => el.classList.remove('dragging-source'));
+
+      if (wasMoved && e) {
+        const wsRect = document.getElementById('workspaceDropRoot').getBoundingClientRect();
+        const insideWorkspace = (
+          e.clientX >= wsRect.left &&
+          e.clientX <= wsRect.right &&
+          e.clientY >= wsRect.top &&
+          e.clientY <= wsRect.bottom
+        );
+
+        if (insideWorkspace) {
+          const targetPath = dragState.targetPath || 'root';
+          const targetIndex = dragState.targetIndex != null ? dragState.targetIndex : state.workspaceBlocks.length;
+
+          if (dragState.source === 'palette') {
+            const newBlk = createBlockNode(dragState.blockType);
+            const targetList = getListByPath(targetPath);
+            if (isContainerBlock(dragState.blockType) && targetIndex < targetList.length) {
+              const wrappedBlocks = targetList.splice(targetIndex);
+              newBlk.children = wrappedBlocks;
+              targetList.splice(targetIndex, 0, newBlk);
+              logMsg(`🧩 '${getBlockDef(dragState.blockType)?.label}' 블록이 아래 ${wrappedBlocks.length}개 블록을 자동으로 감쌌습니다!`);
+            } else {
+              targetList.splice(targetIndex, 0, newBlk);
+              logMsg(`🧩 '${getBlockDef(dragState.blockType)?.label}' 블록을 조립했습니다.`);
+            }
+          } else if (dragState.source === 'workspace' && dragState.blockId) {
+            // 자기 자신의 안쪽 슬롯이 아닌 경우에만 이동 허용
+            const isSelfDrop = targetPath === `root.${dragState.blockId}.children`
+              || targetPath === `root.${dragState.blockId}.elseChildren`
+              || targetPath.includes(`.${dragState.blockId}.`);
+
+            if (!isSelfDrop) {
+              const sourceList = getListByPath(dragState.sourceListPath || 'root');
+              const oldIndex = sourceList ? sourceList.findIndex(b => b.id === dragState.blockId) : -1;
+              const movedBlk = removeBlockById(state.workspaceBlocks, dragState.blockId);
+              if (movedBlk) {
+                const targetList = getListByPath(targetPath);
+                let adjustedIndex = targetIndex;
+                if (sourceList === targetList && oldIndex !== -1 && oldIndex < targetIndex) {
+                  adjustedIndex = Math.max(0, targetIndex - 1);
+                }
+                const safeIdx = Math.max(0, Math.min(adjustedIndex, targetList.length));
+                targetList.splice(safeIdx, 0, movedBlk);
+                logMsg('↕️ 블록을 떼어내어 원하는 위치에 결합했습니다.');
+              }
+            }
+          }
+          renderWorkspace();
+        } else if (dragState.source === 'workspace' && dragState.blockId) {
+          removeBlockById(state.workspaceBlocks, dragState.blockId);
+          renderWorkspace();
+          logMsg('🗑️ 블록을 작업공간 바깥으로 떼어내어 삭제했습니다.');
+        }
+      }
+
+      clearDropHighlights();
+      setTimeout(() => {
+        dragState.hasMoved = false;
+      }, 20);
+    }
+
+    window.addEventListener('pointerup', finalizeDragDrop);
+    window.addEventListener('pointercancel', (e) => {
+      if (dragState.hasMoved) finalizeDragDrop(e);
+      else {
+        dragState.active = false;
+        hideDragGhost();
+        clearDropHighlights();
+      }
+    });
+
+    function showDragGhost() {
+      const ghost = document.getElementById('dragGhost');
+      if (!ghost) return;
+      const type = dragState.source === 'palette'
+        ? dragState.blockType
+        : findBlockById(state.workspaceBlocks, dragState.blockId)?.type;
+      const def = getBlockDef(type);
+      ghost.className = `px-3.5 py-2 rounded-xl text-white font-extrabold text-xs border ${def ? def.color : 'bg-emerald-600 border-emerald-700'}`;
+      ghost.textContent = def ? def.label : '블록 이동 중';
+      ghost.classList.remove('hidden');
+    }
+
+    function hideDragGhost() {
+      const ghost = document.getElementById('dragGhost');
+      if (ghost) ghost.classList.add('hidden');
+    }
+
+    function clearDropHighlights() {
+      document.querySelectorAll('.insert-indicator').forEach(el => el.classList.remove('insert-indicator'));
+    }
+
+    function highlightClosestDropSlot(clientX, clientY) {
+      clearDropHighlights();
+      const slots = Array.from(document.querySelectorAll('#workspaceContainer .drop-slot'));
+      let bestSlot = null;
+      let bestDist = Infinity;
+      for (const slot of slots) {
+        if (dragState.source === 'workspace' && dragState.blockId && (slot.dataset.dropList || '').includes(dragState.blockId)) {
+          continue;
+        }
+        const rect = slot.getBoundingClientRect();
+        const midY = (rect.top + rect.bottom) / 2;
+        const dy = Math.abs(clientY - midY);
+        const insideX = clientX >= rect.left - 24 && clientX <= rect.right + 24;
+        if (insideX && dy < 44 && dy < bestDist) {
+          bestDist = dy;
+          bestSlot = slot;
+        }
+      }
+      if (bestSlot) {
+        bestSlot.classList.add('insert-indicator');
+        dragState.targetPath = bestSlot.dataset.dropList;
+        dragState.targetIndex = Number(bestSlot.dataset.dropIndex);
+      } else {
+        dragState.targetPath = 'root';
+        dragState.targetIndex = state.workspaceBlocks.length;
+      }
+    }
+
+    function calcMoveDurationMs(speed, amount, unit) {
+      const spd = Math.max(50, Math.abs(Number(speed) || 350));
+      if (unit === 'sec') return Math.max(100, amount * 1000);
+      const distPx = unit === 'grid' ? amount * 30 : amount * 3;
+      const pxPerSec = spd * 0.22;
+      return Math.max(120, (distPx / pxPerSec) * 1000);
+    }
+
+    function sleepInterruptible(ms) {
+      return new Promise((resolve) => {
+        const end = Date.now() + Math.max(10, ms);
+        const timer = setInterval(() => {
+          if (state.stopRequested || Date.now() >= end) {
+            clearInterval(timer);
+            resolve();
+          }
+        }, 25);
+      });
+    }
+
+    let sharedAudioCtx = null;
+    function playTone(freq, durationSec = 0.25) {
+      try {
+        if (!sharedAudioCtx) {
+          sharedAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (sharedAudioCtx.state === 'suspended') {
+          sharedAudioCtx.resume();
+        }
+        const osc = sharedAudioCtx.createOscillator();
+        const gain = sharedAudioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, sharedAudioCtx.currentTime);
+        gain.gain.setValueAtTime(0.18, sharedAudioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, sharedAudioCtx.currentTime + Math.max(0.05, durationSec));
+        osc.connect(gain);
+        gain.connect(sharedAudioCtx.destination);
+        osc.start();
+        osc.stop(sharedAudioCtx.currentTime + Math.max(0.05, durationSec));
+      } catch (e) {}
+    }
+
+    function sendBuzzerByte(noteByte) {
+      state.car.buzzer = noteByte & 0xFF;
+      setTimeout(() => { state.car.buzzer = 0; }, 160);
+    }
+
+    async function runWorkspaceCode() {
+      if (state.isRunning) return;
+      if (state.workspaceBlocks.length === 0) {
+        logMsg('⚠️ 실행할 블록이 없습니다. 왼쪽에서 블록을 추가해 주세요!');
+        return;
+      }
+      state.isRunning = true;
+      state.stopRequested = false;
+      logMsg('▶️ 대기 없이 즉시 블록 코드를 실행합니다!');
+      try {
+        await runBlockList(state.workspaceBlocks);
+        if (!state.stopRequested) {
+          logMsg('✅ 모든 블록 실행을 완료했습니다!');
+        }
+      } finally {
+        state.car.leftSpeed = 0;
+        state.car.rightSpeed = 0;
+        state.isRunning = false;
+        document.querySelectorAll('.running-block').forEach(el => el.classList.remove('running-block'));
+      }
+    }
+
+    function stopWorkspaceCode() {
+      state.stopRequested = true;
+      state.isRunning = false;
+      state.car.leftSpeed = 0;
+      state.car.rightSpeed = 0;
+      stopAllVoicePlayback();
+      document.querySelectorAll('.running-block').forEach(el => el.classList.remove('running-block'));
+      resetSimulatorState();
+      updateCarHUD();
+      logMsg('■ 실행을 정지하고 가상 주행장 차량 위치를 초기화했습니다.');
+    }
+
+    // 음성 목록 사전 로드 (크롬 첫 호출 지연 방지)
+    let cachedKoVoices = [];
+    let cachedAllVoices = [];
+    function refreshKoreanVoices() {
+      if (!('speechSynthesis' in window)) return;
+      cachedAllVoices = window.speechSynthesis.getVoices();
+      cachedKoVoices = cachedAllVoices.filter(v => v.lang && v.lang.toLowerCase().includes('ko'));
+    }
+    if ('speechSynthesis' in window) {
+      refreshKoreanVoices();
+      window.speechSynthesis.onvoiceschanged = refreshKoreanVoices;
+    }
+
+    async function runBlockList(list) {
+      for (const blk of list) {
+        if (state.stopRequested) return;
+        const domEl = document.getElementById('dom_' + blk.id);
+        if (domEl) domEl.classList.add('running-block');
+        await executeSingleBlock(blk);
+        if (domEl) domEl.classList.remove('running-block');
+      }
+    }
+
+    async function executeSingleBlock(blk) {
+      const p = blk.params || {};
+      switch (blk.type) {
+        case 'move_forward': {
+          const spd = Number(p.speed) || 350;
+          const amount = Number(p.amount ?? p.sec ?? 1) || 1;
+          const unit = p.unit || 'sec';
+          const durMs = calcMoveDurationMs(spd, amount, unit);
+          const startX = state.car.x;
+          const startY = state.car.y;
+          const rad = (state.car.angle * Math.PI) / 180;
+
+          state.car.leftSpeed = spd;
+          state.car.rightSpeed = spd;
+          await sleepInterruptible(durMs);
+          state.car.leftSpeed = 0;
+          state.car.rightSpeed = 0;
+
+          // 칸/cm 단위 이동 시 비동기 타이머 오차를 보정하여 정확한 목표 좌표에 안착
+          if (!state.stopRequested && (unit === 'grid' || unit === 'cm')) {
+            const targetDistPx = unit === 'grid' ? amount * 30 : amount * 3;
+            state.car.x = Math.max(-150, Math.min(150, startX + Math.cos(rad) * targetDistPx));
+            state.car.y = Math.max(-105, Math.min(105, startY + Math.sin(rad) * targetDistPx));
+            state.sim.trail.push({ x: state.car.x, y: state.car.y });
+            updateCarHUD();
+          }
+          break;
+        }
+        case 'move_backward': {
+          const spd = Number(p.speed) || 300;
+          const amount = Number(p.amount ?? p.sec ?? 1) || 1;
+          const unit = p.unit || 'sec';
+          const durMs = calcMoveDurationMs(spd, amount, unit);
+          const startX = state.car.x;
+          const startY = state.car.y;
+          const rad = (state.car.angle * Math.PI) / 180;
+
+          state.car.leftSpeed = -spd;
+          state.car.rightSpeed = -spd;
+          await sleepInterruptible(durMs);
+          state.car.leftSpeed = 0;
+          state.car.rightSpeed = 0;
+
+          if (!state.stopRequested && (unit === 'grid' || unit === 'cm')) {
+            const targetDistPx = unit === 'grid' ? amount * 30 : amount * 3;
+            state.car.x = Math.max(-150, Math.min(150, startX - Math.cos(rad) * targetDistPx));
+            state.car.y = Math.max(-105, Math.min(105, startY - Math.sin(rad) * targetDistPx));
+            state.sim.trail.push({ x: state.car.x, y: state.car.y });
+            updateCarHUD();
+          }
+          break;
+        }
+        case 'turn_angle': {
+          const dir = p.dir === 'left' ? -1 : 1;
+          const deg = Number(p.deg) || 90;
+          const startAngle = state.car.angle;
+          const targetAngle = startAngle + dir * deg;
+          const turnDuration = (deg / 190) * 1000;
+
+          state.car.leftSpeed = dir * 320;
+          state.car.rightSpeed = -dir * 320;
+          await sleepInterruptible(turnDuration);
+          state.car.leftSpeed = 0;
+          state.car.rightSpeed = 0;
+
+          // 목표 회전 각도(예: 정확히 90도, 45도 등)로 오차 없이 고정
+          if (!state.stopRequested) {
+            state.car.angle = ((targetAngle % 360) + 360) % 360;
+            updateCarHUD();
+          }
+          break;
+        }
+        case 'turn_around': {
+          const targetAngle = state.car.angle + 180;
+          state.car.leftSpeed = 320;
+          state.car.rightSpeed = -320;
+          await sleepInterruptible((180 / 190) * 1000);
+          state.car.leftSpeed = 0;
+          state.car.rightSpeed = 0;
+          if (!state.stopRequested) {
+            state.car.angle = ((targetAngle % 360) + 360) % 360;
+            updateCarHUD();
+          }
+          break;
+        }
+        case 'set_steering': {
+          state.car.steering = Math.max(-120, Math.min(120, Number(p.angle) || 0));
+          await sleepInterruptible(80);
+          break;
+        }
+        case 'steer_drive': {
+          const spd = Number(p.speed) || 350;
+          const sec = Number(p.sec) || 1;
+          if (p.steer === 'left') {
+            state.car.steering = -60;
+            state.car.leftSpeed = spd * 0.45;
+            state.car.rightSpeed = spd;
+          } else if (p.steer === 'right') {
+            state.car.steering = 60;
+            state.car.leftSpeed = spd;
+            state.car.rightSpeed = spd * 0.45;
+          } else {
+            state.car.steering = 0;
+            state.car.leftSpeed = spd;
+            state.car.rightSpeed = spd;
+          }
+          await sleepInterruptible(sec * 1000);
+          state.car.steering = 0;
+          state.car.leftSpeed = 0;
+          state.car.rightSpeed = 0;
+          break;
+        }
+        case 'set_wheels': {
+          state.car.leftSpeed = Number(p.left) || 0;
+          state.car.rightSpeed = Number(p.right) || 0;
+          await sleepInterruptible(150);
+          break;
+        }
+        case 'set_wheels_var': {
+          const spd = Number(state.variables[p.varName]) || 300;
+          const amount = Number(p.amount ?? p.sec ?? 1) || 1;
+          const unit = p.unit || 'grid';
+          const durMs = calcMoveDurationMs(spd, amount, unit);
+          const startX = state.car.x;
+          const startY = state.car.y;
+          const rad = (state.car.angle * Math.PI) / 180;
+
+          state.car.leftSpeed = spd;
+          state.car.rightSpeed = spd;
+          await sleepInterruptible(durMs);
+          state.car.leftSpeed = 0;
+          state.car.rightSpeed = 0;
+
+          if (!state.stopRequested && (unit === 'grid' || unit === 'cm')) {
+            const targetDistPx = unit === 'grid' ? amount * 30 : amount * 3;
+            state.car.x = Math.max(-150, Math.min(150, startX + Math.cos(rad) * targetDistPx));
+            state.car.y = Math.max(-105, Math.min(105, startY + Math.sin(rad) * targetDistPx));
+            state.sim.trail.push({ x: state.car.x, y: state.car.y });
+            updateCarHUD();
+          }
+          break;
+        }
+        case 'stop_car':
+          state.car.leftSpeed = 0;
+          state.car.rightSpeed = 0;
+          await sleepInterruptible(80);
+          break;
+        case 'headlight':
+          state.car.headlight = (p.state === 'on');
+          updateLEDUI();
+          break;
+        case 'rearlight':
+          state.car.rearlight = (p.state === 'on');
+          updateLEDUI();
+          break;
+        case 'turn_signal':
+          if (p.side === 'left') state.car.leftTurn = (p.state === 'on');
+          else state.car.rightTurn = (p.state === 'on');
+          updateLEDUI();
+          break;
+        case 'hazard': {
+          const isOn = (p.state === 'on');
+          state.car.leftTurn = isOn;
+          state.car.rightTurn = isOn;
+          updateLEDUI();
+          break;
+        }
+        case 'blink_hazard': {
+          const times = Math.max(1, Number(p.times) || 3);
+          for (let i = 0; i < times; i++) {
+            if (state.stopRequested) break;
+            state.car.leftTurn = true;
+            state.car.rightTurn = true;
+            updateLEDUI();
+            await sleepInterruptible(220);
+            state.car.leftTurn = false;
+            state.car.rightTurn = false;
+            updateLEDUI();
+            await sleepInterruptible(220);
+          }
+          break;
+        }
+        case 'matrix':
+          setMatrixPreset(p.icon || 'smile');
+          break;
+        case 'matrix_char': {
+          const charMap = {
+            A: [0x18, 0x24, 0x42, 0x7E, 0x42, 0x42, 0x42, 0x00],
+            B: [0x7C, 0x42, 0x42, 0x7C, 0x42, 0x42, 0x7C, 0x00],
+            C: [0x3C, 0x42, 0x40, 0x40, 0x40, 0x42, 0x3C, 0x00],
+            S: [0x3C, 0x42, 0x40, 0x3C, 0x02, 0x42, 0x3C, 0x00],
+            O: [0x3C, 0x42, 0x42, 0x42, 0x42, 0x42, 0x3C, 0x00],
+            K: [0x44, 0x48, 0x50, 0x60, 0x50, 0x48, 0x44, 0x00],
+            '1': [0x10, 0x30, 0x10, 0x10, 0x10, 0x10, 0x38, 0x00],
+            '2': [0x3C, 0x42, 0x02, 0x0C, 0x30, 0x40, 0x7E, 0x00],
+            '3': [0x3C, 0x42, 0x02, 0x1C, 0x02, 0x42, 0x3C, 0x00]
+          };
+          applyMatrixRows(charMap[p.ch] || charMap.A);
+          break;
+        }
+        case 'matrix_pixel': {
+          const x = Math.max(1, Math.min(8, Number(p.x) || 1)) - 1;
+          const y = Math.max(1, Math.min(8, Number(p.y) || 1)) - 1;
+          const rows = [...state.car.matrix];
+          if (p.state === 'off') rows[y] &= ~(1 << (7 - x));
+          else rows[y] |= (1 << (7 - x));
+          applyMatrixRows(rows);
+          break;
+        }
+        case 'matrix_custom':
+          applyMatrixRows(p.rows || [0, 0, 0, 0, 0, 0, 0, 0]);
+          break;
+        case 'all_led_off':
+          state.car.headlight = false;
+          state.car.rearlight = false;
+          state.car.leftTurn = false;
+          state.car.rightTurn = false;
+          updateLEDUI();
+          setMatrixPreset('clear');
+          break;
+        case 'play_note_beat': {
+          const oct = Number(p.octave) || 4;
+          const noteIdx = Number(p.note) || 1; // 1(도) ~ 12(시)
+          const bpm = Number(p.bpm) || 120;
+          const beatMap = { whole: 4, half: 2, quarter: 1, eighth: 0.5, sixteenth: 0.25 };
+          const beats = beatMap[p.beatType] || 1;
+          const durSec = (60 / bpm) * beats;
+          const midi = (oct + 1) * 12 + (noteIdx - 1);
+          const freq = 440 * Math.pow(2, (midi - 69) / 12);
+          playTone(freq, durSec * 0.9);
+          sendBuzzerByte(Math.max(1, Math.min(96, (oct - 1) * 12 + noteIdx)));
+          await sleepInterruptible(durSec * 1000);
+          break;
+        }
+        case 'rest_beat': {
+          const bpm = Number(p.bpm) || 120;
+          const beatMap = { whole: 4, half: 2, quarter: 1, eighth: 0.5, sixteenth: 0.25 };
+          const beats = beatMap[p.beatType] || 1;
+          await sleepInterruptible((60 / bpm) * beats * 1000);
+          break;
+        }
+        case 'play_melody_preset': {
+          const melodies = {
+            school: [[392,0.3],[392,0.3],[440,0.3],[440,0.3],[392,0.3],[392,0.3],[329.63,0.6]],
+            twinkle: [[261.63,0.3],[261.63,0.3],[392,0.3],[392,0.3],[440,0.3],[440,0.3],[392,0.6]],
+            fanfare: [[523.25,0.18],[659.25,0.18],[783.99,0.18],[1046.5,0.45]],
+            alert: [[880,0.15],[0,0.12],[880,0.15],[0,0.12],[880,0.2]]
+          };
+          const seq = melodies[p.song] || melodies.school;
+          for (const [freq, dur] of seq) {
+            if (state.stopRequested) break;
+            if (freq > 0) playTone(freq, dur * 0.9);
+            await sleepInterruptible(dur * 1000);
+          }
+          break;
+        }
+        case 'horn_beep': {
+          const cnt = Math.max(1, Number(p.count) || 2);
+          for (let i = 0; i < cnt; i++) {
+            if (state.stopRequested) break;
+            playTone(440, 0.16);
+            sendBuzzerByte(34);
+            await sleepInterruptible(220);
+          }
+          break;
+        }
+        case 'siren': {
+          const times = Number(p.times) || 2;
+          for (let i = 0; i < times; i++) {
+            if (state.stopRequested) break;
+            playTone(784, 0.22);
+            sendBuzzerByte(44);
+            await sleepInterruptible(240);
+            playTone(587.33, 0.22);
+            sendBuzzerByte(39);
+            await sleepInterruptible(240);
+          }
+          break;
+        }
+        case 'wait_sec':
+          await sleepInterruptible((Number(p.sec) || 0.5) * 1000);
+          break;
+        case 'repeat_n': {
+          const times = Math.max(1, Number(p.times) || 1);
+          for (let i = 0; i < times; i++) {
+            if (state.stopRequested) break;
+            if (blk.children) await runBlockList(blk.children);
+          }
+          break;
+        }
+        case 'repeat_until_obs': {
+          const th = Number(p.threshold) || 150;
+          let safety = 0;
+          while (!state.stopRequested && (state.sensors.ir2 || 0) <= th && safety < 50) {
+            safety++;
+            if (blk.children && blk.children.length > 0) {
+              await runBlockList(blk.children);
+            } else {
+              await sleepInterruptible(100);
+            }
+          }
+          break;
+        }
+        case 'if_sensor_cmp': {
+          const val = Number(state.sensors[p.sensor] || 0);
+          const th = Number(p.threshold) || 150;
+          const cond = p.op === '<' ? (val < th) : (val > th);
+          if (cond && blk.children) await runBlockList(blk.children);
+          break;
+        }
+        case 'if_else_sensor': {
+          const isObs = (state.sensors.ir2 || 0) > (Number(p.threshold) || 150);
+          if (isObs) {
+            if (blk.children) await runBlockList(blk.children);
+          } else if (blk.elseChildren) {
+            await runBlockList(blk.elseChildren);
+          }
+          break;
+        }
+        case 'if_dark': {
+          const isDark = (state.sensors.cds || 650) < (Number(p.threshold) || 250);
+          if (isDark && blk.children) await runBlockList(blk.children);
+          break;
+        }
+        case 'set_var':
+          state.variables[p.varName] = Number(p.value) || 0;
+          updateVarDisplay();
+          break;
+        case 'change_var':
+          state.variables[p.varName] = (Number(state.variables[p.varName]) || 0) + (Number(p.delta) || 0);
+          updateVarDisplay();
+          break;
+        case 'calc_var': {
+          const cur = Number(state.variables[p.varName]) || 0;
+          const operand = Number(p.operand) || 0;
+          if (p.op === '+') state.variables[p.varName] = cur + operand;
+          else if (p.op === '-') state.variables[p.varName] = cur - operand;
+          else if (p.op === '*') state.variables[p.varName] = cur * operand;
+          else if (p.op === '/') state.variables[p.varName] = operand !== 0 ? Math.round(cur / operand) : cur;
+          updateVarDisplay();
+          break;
+        }
+        case 'set_var_sensor': {
+          state.variables[p.varName] = Number(state.sensors[p.sensor] || 0);
+          updateVarDisplay();
+          break;
+        }
+        case 'set_var_random': {
+          const min = Number(p.min) || 100;
+          const max = Number(p.max) || 500;
+          state.variables[p.varName] = Math.floor(Math.random() * (max - min + 1)) + min;
+          updateVarDisplay();
+          break;
+        }
+        case 'if_var_cmp': {
+          const v = Number(state.variables[p.varName] || 0);
+          const target = Number(p.value) || 0;
+          let cond = false;
+          if (p.op === '>=') cond = v >= target;
+          else if (p.op === '<=') cond = v <= target;
+          else cond = v === target;
+          if (cond && blk.children) await runBlockList(blk.children);
+          break;
+        }
+        case 'ai_open_trainer':
+          switchRightTab('ai');
+          break;
+        case 'ai_sim_trigger':
+          setSimulatedAIClass(Number(p.classIdx) || 0);
+          await sleepInterruptible(150);
+          break;
+        case 'ai_if_class': {
+          if (state.ai.currentClass === Number(p.classIdx) && blk.children) {
+            await runBlockList(blk.children);
+          }
+          break;
+        }
+        case 'ai_if_else_class': {
+          if (state.ai.currentClass === Number(p.classIdx)) {
+            if (blk.children) await runBlockList(blk.children);
+          } else if (blk.elseChildren) {
+            await runBlockList(blk.elseChildren);
+          }
+          break;
+        }
+        case 'ai_speak_wait':
+          await speakKoreanTTS(p.text, p.rate || 1.0, true);
+          break;
+        case 'ai_speak_async':
+          await speakKoreanTTS(p.text, p.rate || 1.0, false);
+          break;
+        case 'ai_speak_result': {
+          const detectedName = state.ai.classNames[state.ai.currentClass] || '인식 결과 없음';
+          await speakKoreanTTS(`인식된 신호는 ${detectedName} 입니다.`, p.rate || 1.0, true);
+          break;
+        }
+      }
+    }
+
+    function updateVarDisplay() {
+      document.getElementById('varDisplay_speed').textContent = state.variables.speed;
+      document.getElementById('varDisplay_score').textContent = state.variables.score;
+      document.getElementById('varDisplay_step').textContent = state.variables.step;
+    }
+
+    /* =========================================================================
+       5. 단계별 수업 미션 8종 데이터
+    ========================================================================= */
+    const MISSIONS = {
+      '1': {
+        title: '1단계 [입문] 전조등 켜고 사각형 주행하기',
+        desc: '전조등을 켜고 앞으로 2칸 이동한 뒤 오른쪽으로 90도 회전하는 동작을 4번 반복해 정확한 사각형을 그려보세요.',
+        setup: () => { resetSimulatorState(); },
+        starter: [
+          { type: 'headlight', params: { state: 'on' } },
+          {
+            type: 'repeat_n',
+            params: { times: 4 },
+            children: [
+              { type: 'move_forward', params: { speed: 350, amount: 2, unit: 'grid' } }
+            ]
+          }
+        ],
+        solution: [
+          { type: 'headlight', params: { state: 'on' } },
+          {
+            type: 'repeat_n',
+            params: { times: 4 },
+            children: [
+              { type: 'move_forward', params: { speed: 350, amount: 2, unit: 'grid' } },
+              { type: 'turn_angle', params: { dir: 'right', deg: 90 } }
+            ]
+          },
+          { type: 'headlight', params: { state: 'off' } }
+        ]
+      },
+      '2': {
+        title: '2단계 [표현] 8×8 도트 표정과 음악 연주(옥타브·박자)',
+        desc: '8×8 도트 매트릭스에 웃는 얼굴을 띄우고 학교종이 땡땡땡 멜로디를 연주해 보세요.',
+        setup: () => { resetSimulatorState(); },
+        starter: [
+          { type: 'matrix', params: { icon: 'smile' } },
+          { type: 'play_note_beat', params: { octave: 4, note: 8, beatType: 'quarter', bpm: 120 } }
+        ],
+        solution: [
+          { type: 'matrix', params: { icon: 'smile' } },
+          { type: 'play_melody_preset', params: { song: 'school' } },
+          { type: 'matrix', params: { icon: 'heart' } }
+        ]
+      },
+      '3': {
+        title: '3단계 [센서] 전방 장애물 감지 시 자동 회피 주행',
+        desc: '우측 패널에서 [전방 장애물: 있음!]을 누른 뒤 장애물을 감지하면 경적을 울리고 회피하도록 코딩하세요.',
+        setup: () => { resetSimulatorState(); setSimObstacle(true); },
+        starter: [
+          {
+            type: 'if_sensor_cmp',
+            params: { sensor: 'ir2', op: '>', threshold: 150 },
+            children: [
+              { type: 'horn_beep', params: { count: 2 } }
+            ]
+          }
+        ],
+        solution: [
+          {
+            type: 'if_sensor_cmp',
+            params: { sensor: 'ir2', op: '>', threshold: 150 },
+            children: [
+              { type: 'horn_beep', params: { count: 2 } },
+              { type: 'move_backward', params: { speed: 300, amount: 1, unit: 'grid' } },
+              { type: 'turn_angle', params: { dir: 'right', deg: 90 } },
+              { type: 'move_forward', params: { speed: 350, amount: 2, unit: 'grid' } }
+            ]
+          }
+        ]
+      },
+      '4': {
+        title: '4단계 [조도] 어두운 터널 통과 시 자동 전조등',
+        desc: '조도(CdS) 센서가 어두워지면 전조등과 하트 도트를 켜고 안전하게 전진하세요.',
+        setup: () => { resetSimulatorState(); setSimTunnel(true); },
+        starter: [
+          {
+            type: 'if_dark',
+            params: { threshold: 250 },
+            children: [
+              { type: 'headlight', params: { state: 'on' } }
+            ]
+          }
+        ],
+        solution: [
+          {
+            type: 'if_dark',
+            params: { threshold: 250 },
+            children: [
+              { type: 'headlight', params: { state: 'on' } },
+              { type: 'matrix', params: { icon: 'heart' } },
+              { type: 'move_forward', params: { speed: 300, amount: 2, unit: 'grid' } }
+            ]
+          }
+        ]
+      },
+      '5': {
+        title: '5단계 [변수] 속도를 점점 높이며 가속 주행하기',
+        desc: '속도 변수를 200으로 정한 뒤 반복할 때마다 150씩 더해 점점 빠르게 주행해 보세요.',
+        setup: () => { resetSimulatorState(); },
+        starter: [
+          { type: 'set_var', params: { varName: 'speed', value: 200 } },
+          {
+            type: 'repeat_n',
+            params: { times: 3 },
+            children: [
+              { type: 'set_wheels_var', params: { varName: 'speed', amount: 1, unit: 'grid' } }
+            ]
+          }
+        ],
+        solution: [
+          { type: 'set_var', params: { varName: 'speed', value: 200 } },
+          {
+            type: 'repeat_n',
+            params: { times: 3 },
+            children: [
+              { type: 'set_wheels_var', params: { varName: 'speed', amount: 1, unit: 'grid' } },
+              { type: 'change_var', params: { varName: 'speed', delta: 150 } }
+            ]
+          }
+        ]
+      },
+      '6': {
+        title: '6단계 [조건] 만약~아니면(If-Else) 스마트 갈림길',
+        desc: '장애물이 있으면 좌회전하고, 장애물이 없으면 그대로 직진하도록 갈림길을 제어하세요.',
+        setup: () => { resetSimulatorState(); },
+        starter: [
+          {
+            type: 'if_else_sensor',
+            params: { threshold: 150 },
+            children: [
+              { type: 'turn_angle', params: { dir: 'left', deg: 90 } }
+            ],
+            elseChildren: [
+              { type: 'move_forward', params: { speed: 350, amount: 2, unit: 'grid' } }
+            ]
+          }
+        ],
+        solution: [
+          {
+            type: 'if_else_sensor',
+            params: { threshold: 150 },
+            children: [
+              { type: 'matrix', params: { icon: 'arrow_left' } },
+              { type: 'turn_angle', params: { dir: 'left', deg: 90 } },
+              { type: 'move_forward', params: { speed: 350, amount: 2, unit: 'grid' } }
+            ],
+            elseChildren: [
+              { type: 'matrix', params: { icon: 'arrow_up' } },
+              { type: 'move_forward', params: { speed: 400, amount: 2, unit: 'grid' } }
+            ]
+          }
+        ]
+      },
+      '7': {
+        title: '7단계 [안전] 후진 경고음과 비상등 작동',
+        desc: '비상등과 후미등을 켜고 경고음과 함께 안전하게 후진해 주차해 보세요.',
+        setup: () => { resetSimulatorState(); },
+        starter: [
+          { type: 'hazard', params: { state: 'on' } },
+          { type: 'rearlight', params: { state: 'on' } }
+        ],
+        solution: [
+          { type: 'hazard', params: { state: 'on' } },
+          { type: 'rearlight', params: { state: 'on' } },
+          { type: 'horn_beep', params: { count: 2 } },
+          { type: 'move_backward', params: { speed: 250, amount: 2, unit: 'grid' } },
+          { type: 'hazard', params: { state: 'off' } },
+          { type: 'rearlight', params: { state: 'off' } }
+        ]
+      },
+      '8': {
+        title: '8단계 [AI] 머신러닝 인식 결과와 음성 말하기 자율주행',
+        desc: 'AI 인식 결과를 음성으로 말하고, 인식된 클래스에 따라 전진·정지·회전을 수행해 보세요.',
+        setup: () => { resetSimulatorState(); },
+        starter: [
+          { type: 'ai_speak_result', params: { rate: 1.0 } },
+          {
+            type: 'ai_if_class',
+            params: { classIdx: 0 },
+            children: [
+              { type: 'move_forward', params: { speed: 400, amount: 2, unit: 'grid' } }
+            ]
+          }
+        ],
+        solution: [
+          { type: 'ai_speak_result', params: { rate: 1.0 } },
+          {
+            type: 'ai_if_class',
+            params: { classIdx: 0 },
+            children: [
+              { type: 'headlight', params: { state: 'on' } },
+              { type: 'matrix', params: { icon: 'smile' } },
+              { type: 'move_forward', params: { speed: 400, amount: 2, unit: 'grid' } }
+            ]
+          },
+          {
+            type: 'ai_if_class',
+            params: { classIdx: 1 },
+            children: [
+              { type: 'matrix', params: { icon: 'stop' } },
+              { type: 'stop_car', params: {} }
+            ]
+          },
+          {
+            type: 'ai_if_class',
+            params: { classIdx: 2 },
+            children: [
+              { type: 'turn_angle', params: { dir: 'right', deg: 90 } }
+            ]
+          }
+        ]
+      }
+    };
+
+    function selectMission(id) {
+      state.currentMissionId = id;
+      const m = MISSIONS[id];
+      if (!m) return;
+      document.getElementById('missionTitle').textContent = m.title;
+      document.getElementById('missionDesc').textContent = m.desc;
+      if (m.setup) m.setup();
+      state.workspaceBlocks = m.starter.map(b => cloneOrBuild(b));
+      renderWorkspace();
+      logMsg(`🎯 ${m.title} 미션이 준비되었습니다.`);
+    }
+
+    function resetMissionStarter() {
+      stopWorkspaceCode();
+      selectMission(state.currentMissionId);
+      logMsg('🔄 코딩과 시뮬레이터를 현재 미션의 초기 상태로 되돌렸습니다.');
+    }
+
+    function clearWorkspace() {
+      stopWorkspaceCode();
+      state.workspaceBlocks = [];
+      renderWorkspace();
+      logMsg('🗑️ 작업공간의 모든 블록을 비웠습니다.');
+    }
+
+    function loadMissionSolution() {
+      stopWorkspaceCode();
+      const m = MISSIONS[state.currentMissionId];
+      if (!m) return;
+      if (m.setup) m.setup();
+      state.workspaceBlocks = m.solution.map(b => cloneOrBuild(b));
+      renderWorkspace();
+      logMsg('✨ 현재 미션의 모범 예시 블록을 채웠습니다. [코드 실행하기]를 눌러보세요!');
+    }
+
+    /* =========================================================================
+       6. 가상 주행장 캔버스 시뮬레이터 & LED/도트 UI
+    ========================================================================= */
+    function resetSimulatorState() {
+      state.car.x = 0;
+      state.car.y = 0;
+      state.car.angle = -90;
+      state.car.leftSpeed = 0;
+      state.car.rightSpeed = 0;
+      state.car.headlight = false;
+      state.car.rearlight = false;
+      state.car.leftTurn = false;
+      state.car.rightTurn = false;
+      state.sim.trail = [{ x: 0, y: 0 }];
+      setMatrixPreset('clear');
+      updateLEDUI();
+    }
+
+    function setSimObstacle(val) {
+      state.sim.hasObstacle = val;
+      document.getElementById('obsBtnLabel').textContent = val ? '전방 장애물: 있음!' : '전방 장애물: 없음';
+      updateSensorValues();
+    }
+
+    function toggleSimObstacle() {
+      setSimObstacle(!state.sim.hasObstacle);
+    }
+
+    function setSimTunnel(val) {
+      state.sim.isTunnel = val;
+      document.getElementById('tunnelBtnLabel').textContent = val ? '터널(어두움): 어두움' : '터널(어두움): 밝음';
+      updateSensorValues();
+    }
+
+    function toggleSimTunnel() {
+      setSimTunnel(!state.sim.isTunnel);
+    }
+
+    function updateSensorValues() {
+      if (state.hw.type !== 'sim') return;
+      state.sensors.ir2 = state.sim.hasObstacle ? 340 : 18;
+      state.sensors.ir1 = state.sim.hasObstacle ? 190 : 12;
+      state.sensors.ir3 = state.sim.hasObstacle ? 185 : 14;
+      state.sensors.cds = state.sim.isTunnel ? 110 : 680;
+    }
+
+    function updateSimulatorPhysics(dt) {
+      const vL = state.car.leftSpeed;
+      const vR = state.car.rightSpeed;
+      if (vL === 0 && vR === 0) return;
+
+      const linear = ((vL + vR) / 2) * 0.22; // px/sec 스케일
+      const angular = ((vL - vR) / 320) * 95; // deg/sec 스케일
+
+      state.car.angle = (((state.car.angle + angular * dt) % 360) + 360) % 360;
+      const rad = (state.car.angle * Math.PI) / 180;
+      state.car.x = Math.max(-150, Math.min(150, state.car.x + Math.cos(rad) * linear * dt));
+      state.car.y = Math.max(-105, Math.min(105, state.car.y + Math.sin(rad) * linear * dt));
+
+      state.sim.trail.push({ x: state.car.x, y: state.car.y });
+      if (state.sim.trail.length > 160) state.sim.trail.shift();
+
+      updateCarHUD();
+    }
+
+    function updateCarHUD() {
+      const displayDeg = Math.round(((state.car.angle + 90) % 360 + 360) % 360);
+      document.getElementById('simPosText').textContent = `(${Math.round(state.car.x)}, ${Math.round(-state.car.y)})`;
+      document.getElementById('simAngleText').textContent = `${displayDeg}°`;
+    }
+
+    function drawSimulatorCanvas() {
+      const canvas = document.getElementById('simCanvas');
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width > 0 && (canvas.width !== Math.floor(rect.width) || canvas.height !== Math.floor(rect.height))) {
+        canvas.width = Math.floor(rect.width);
+        canvas.height = Math.floor(rect.height);
+      }
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      const cx = w / 2;
+      const cy = h / 2;
+
+      // 배경 (터널 모드 시 어둡게)
+      ctx.fillStyle = state.sim.isTunnel ? '#0f172a' : '#1e293b';
+      ctx.fillRect(0, 0, w, h);
+
+      // 격자 무늬
+      ctx.strokeStyle = state.sim.isTunnel ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.16)';
+      ctx.lineWidth = 1;
+      for (let x = cx % 30; x < w; x += 30) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      }
+      for (let y = cy % 30; y < h; y += 30) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+
+      // 주행 궤적
+      if (state.sim.trail.length > 1) {
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        state.sim.trail.forEach((pt, idx) => {
+          if (idx === 0) ctx.moveTo(cx + pt.x, cy + pt.y);
+          else ctx.lineTo(cx + pt.x, cy + pt.y);
+        });
+        ctx.stroke();
+      }
+
+      const carX = cx + state.car.x;
+      const carY = cy + state.car.y;
+      const rad = (state.car.angle * Math.PI) / 180;
+
+      // 전방 장애물 표시
+      if (state.sim.hasObstacle) {
+        const obsX = carX + Math.cos(rad) * 56;
+        const obsY = carY + Math.sin(rad) * 56;
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath();
+        ctx.roundRect(obsX - 16, obsY - 16, 32, 32, 6);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('장애물', obsX, obsY + 4);
+      }
+
+      // 알티노 라이트 미니카 본체 그리기
+      ctx.save();
+      ctx.translate(carX, carY);
+      ctx.rotate(rad);
+
+      // 전조등 불빛 원뿔
+      if (state.car.headlight) {
+        const grad = ctx.createLinearGradient(18, 0, 75, 0);
+        grad.addColorStop(0, 'rgba(253, 224, 71, 0.65)');
+        grad.addColorStop(1, 'rgba(253, 224, 71, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(18, -10);
+        ctx.lineTo(75, -28);
+        ctx.lineTo(75, 28);
+        ctx.lineTo(18, 10);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 바퀴 4개
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-15, -18, 10, 4);
+      ctx.fillRect(7, -18, 10, 4);
+      ctx.fillRect(-15, 14, 10, 4);
+      ctx.fillRect(7, 14, 10, 4);
+
+      // 차체 (민트/화이트)
+      ctx.fillStyle = '#10b981';
+      ctx.beginPath();
+      ctx.roundRect(-20, -14, 40, 28, 7);
+      ctx.fill();
+      ctx.strokeStyle = '#ecfdf5';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // 상단 루프
+      ctx.fillStyle = '#047857';
+      ctx.beginPath();
+      ctx.roundRect(-10, -10, 20, 20, 4);
+      ctx.fill();
+
+      // 전조등 램프
+      ctx.fillStyle = state.car.headlight ? '#fef08a' : '#cbd5e1';
+      ctx.fillRect(17, -10, 3, 5);
+      ctx.fillRect(17, 5, 3, 5);
+
+      // 후미등 램프
+      ctx.fillStyle = state.car.rearlight ? '#ef4444' : '#64748b';
+      ctx.fillRect(-20, -10, 3, 5);
+      ctx.fillRect(-20, 5, 3, 5);
+
+      // 방향지시등 (깜빡임)
+      const blinkOn = Math.floor(Date.now() / 250) % 2 === 0;
+      if (state.car.leftTurn && blinkOn) {
+        ctx.fillStyle = '#fb923c';
+        ctx.fillRect(14, -14, 5, 3);
+        ctx.fillRect(-19, -14, 5, 3);
+      }
+      if (state.car.rightTurn && blinkOn) {
+        ctx.fillStyle = '#fb923c';
+        ctx.fillRect(14, 11, 5, 3);
+        ctx.fillRect(-19, 11, 5, 3);
+      }
+
+      ctx.restore();
+      requestAnimationFrame(drawSimulatorCanvas);
+    }
+
+    // 8x8 도트 매트릭스 프리셋
+    const MATRIX_PRESETS = {
+      clear: [0, 0, 0, 0, 0, 0, 0, 0],
+      smile: [0x3C, 0x42, 0xA5, 0x81, 0xA5, 0x99, 0x42, 0x3C],
+      heart: [0x00, 0x66, 0xFF, 0xFF, 0xFF, 0x7E, 0x3C, 0x18],
+      arrow_up: [0x18, 0x3C, 0x7E, 0xDB, 0x18, 0x18, 0x18, 0x18],
+      arrow_left: [0x10, 0x30, 0x7F, 0xFF, 0x7F, 0x30, 0x10, 0x00],
+      arrow_right: [0x08, 0x0C, 0xFE, 0xFF, 0xFE, 0x0C, 0x08, 0x00],
+      stop: [0x81, 0x42, 0x24, 0x18, 0x18, 0x24, 0x42, 0x81]
+    };
+
+    function initDotMatrixUI() {
+      const box = document.getElementById('dotMatrixPreview');
+      box.innerHTML = '';
+      for (let i = 0; i < 64; i++) {
+        const r = Math.floor(i / 8);
+        const c = i % 8;
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.id = 'dotCell_' + i;
+        dot.className = 'w-3 h-3 rounded-full bg-slate-700 hover:ring-2 hover:ring-emerald-300 transition-colors cursor-pointer';
+        dot.onclick = () => togglePreviewDotCell(r, c);
+        box.appendChild(dot);
+      }
+    }
+
+    function applyMatrixRows(rows) {
+      const safeRows = Array.isArray(rows) && rows.length === 8 ? rows : [0, 0, 0, 0, 0, 0, 0, 0];
+      state.car.matrix = [...safeRows];
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const on = (safeRows[r] & (1 << (7 - c))) !== 0;
+          const cell = document.getElementById('dotCell_' + (r * 8 + c));
+          if (cell) {
+            cell.className = on
+              ? 'w-3 h-3 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399] hover:ring-2 hover:ring-white transition-colors cursor-pointer'
+              : 'w-3 h-3 rounded-full bg-slate-700 hover:ring-2 hover:ring-emerald-300 transition-colors cursor-pointer';
+          }
+        }
+      }
+    }
+
+    function togglePreviewDotCell(r, c) {
+      state.car.matrix[r] ^= (1 << (7 - c));
+      applyMatrixRows(state.car.matrix);
+    }
+
+    function invertCustomMatrix() {
+      const inverted = state.car.matrix.map(row => (~row) & 0xFF);
+      applyMatrixRows(inverted);
+    }
+
+    function addCustomMatrixBlockFromPreview() {
+      const newBlk = createBlockNode('matrix_custom', { rows: [...state.car.matrix] });
+      state.workspaceBlocks.push(newBlk);
+      renderWorkspace();
+      logMsg('🎨 직접 그린 8×8 도트 모양을 코딩 블록으로 추가했습니다!');
+    }
+
+    function setMatrixPreset(name) {
+      const rows = MATRIX_PRESETS[name] || MATRIX_PRESETS.clear;
+      applyMatrixRows(rows);
+    }
+
+    function updateLEDUI() {
+      const h = document.getElementById('ledHeadBadge');
+      const r = document.getElementById('ledRearBadge');
+      const t = document.getElementById('ledTurnBadge');
+      h.textContent = state.car.headlight ? 'ON 💡' : 'OFF';
+      h.className = state.car.headlight ? 'font-extrabold text-amber-300' : 'font-bold text-slate-500';
+      r.textContent = state.car.rearlight ? 'ON 🔴' : 'OFF';
+      r.className = state.car.rearlight ? 'font-extrabold text-rose-400' : 'font-bold text-slate-500';
+      const turnOn = state.car.leftTurn || state.car.rightTurn;
+      t.textContent = turnOn ? 'ON 🔶' : 'OFF';
+      t.className = turnOn ? 'font-extrabold text-orange-400' : 'font-bold text-slate-500';
+    }
+
+    /* =========================================================================
+       7. 우측 탭 전환 & 수동 리모컨 & 센서 모니터 업데이트
+    ========================================================================= */
+    function switchRightTab(tab) {
+      ['sim', 'ai', 'remote', 'monitor'].forEach(t => {
+        document.getElementById('rightTab_' + t).classList.toggle('hidden', t !== tab);
+      });
+      document.querySelectorAll('.rtab-btn').forEach(btn => {
+        if (btn.dataset.rtab === tab) {
+          btn.className = 'rtab-btn py-1.5 rounded-xl text-xs font-extrabold bg-white text-teal-700 shadow-sm';
+        } else {
+          btn.className = 'rtab-btn py-1.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-white/60';
+        }
+      });
+    }
+
+    function manualDrive(dir) {
+      const spd = Number(document.getElementById('remoteSpeedSlider').value) || 400;
+      if (dir === 'forward') {
+        state.car.leftSpeed = spd;
+        state.car.rightSpeed = spd;
+      } else if (dir === 'backward') {
+        state.car.leftSpeed = -spd;
+        state.car.rightSpeed = -spd;
+      } else if (dir === 'left') {
+        state.car.leftSpeed = -spd * 0.7;
+        state.car.rightSpeed = spd * 0.7;
+      } else if (dir === 'right') {
+        state.car.leftSpeed = spd * 0.7;
+        state.car.rightSpeed = -spd * 0.7;
+      } else {
+        state.car.leftSpeed = 0;
+        state.car.rightSpeed = 0;
+      }
+    }
+
+    function toggleQuickLED(kind) {
+      if (kind === 'head') {
+        state.car.headlight = !state.car.headlight;
+      } else {
+        const next = !(state.car.leftTurn && state.car.rightTurn);
+        state.car.leftTurn = next;
+        state.car.rightTurn = next;
+      }
+      updateLEDUI();
+    }
+
+    function updateMonitorUI() {
+      const s = state.sensors;
+      document.getElementById('senVal_ir1').textContent = s.ir1;
+      document.getElementById('senBar_ir1').style.width = Math.min(100, s.ir1 / 5) + '%';
+      document.getElementById('senVal_ir2').textContent = s.ir2;
+      document.getElementById('senBar_ir2').style.width = Math.min(100, s.ir2 / 5) + '%';
+      document.getElementById('senVal_ir3').textContent = s.ir3;
+      document.getElementById('senBar_ir3').style.width = Math.min(100, s.ir3 / 5) + '%';
+      document.getElementById('senVal_side').textContent = `${s.ir4} / ${s.ir5}`;
+      document.getElementById('senVal_ir6').textContent = s.ir6;
+      document.getElementById('senVal_cds').textContent = s.cds;
+      document.getElementById('senBar_cds').style.width = Math.min(100, s.cds / 10) + '%';
+    }
+
+    /* =========================================================================
+       8. 온디바이스 AI 머신러닝 (KNN 이미지 특징 분류기 + 썸네일 + 모델 학습)
+    ========================================================================= */
+    function updateAIClassName(idx, newName) {
+      const trimmed = (newName || '').trim() || `클래스 ${idx + 1}`;
+      state.ai.classNames[idx] = trimmed;
+      const lbl = document.getElementById('aiProbLabel_' + idx);
+      if (lbl) lbl.textContent = `${idx + 1}. ${trimmed}`;
+      setSimulatedAIClass(state.ai.currentClass);
+    }
+
+    function markAIModelNeedsTraining() {
+      state.ai.isTrained = false;
+      const btnText = document.getElementById('btnTrainAIText');
+      const btn = document.getElementById('btnTrainAIModel');
+      if (btnText) btnText.textContent = 'AI 모델 학습하기 (새 데이터 있음!)';
+      if (btn) btn.className = 'flex-1 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 active:scale-95 text-white font-extrabold text-xs shadow-md flex items-center justify-center gap-1.5 transition animate-pulse';
+    }
+
+    async function trainAIModel() {
+      const total = state.ai.samples.reduce((acc, arr) => acc + arr.length, 0);
+      if (total === 0) {
+        logMsg('⚠️ 학습할 이미지가 없습니다. 먼저 각 클래스에 카메라 촬영이나 이미지 첨부로 데이터를 추가하세요!');
+        return;
+      }
+      const wrap = document.getElementById('aiTrainProgressWrap');
+      const bar = document.getElementById('aiTrainProgressBar');
+      const pctLabel = document.getElementById('aiTrainPctLabel');
+      const statusLabel = document.getElementById('aiTrainStatusLabel');
+      wrap.classList.remove('hidden');
+
+      for (let step = 1; step <= 10; step++) {
+        const pct = step * 10;
+        bar.style.width = pct + '%';
+        pctLabel.textContent = pct + '%';
+        statusLabel.textContent = pct < 50 ? '이미지 픽셀 특징 추출 중...' : (pct < 90 ? '클래스별 패턴 가중치 계산 중...' : '모델 검증 완료!');
+        await new Promise(r => setTimeout(r, 70));
+      }
+
+      state.ai.isTrained = true;
+      const btn = document.getElementById('btnTrainAIModel');
+      const btnText = document.getElementById('btnTrainAIText');
+      btn.className = 'flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-extrabold text-xs shadow-md flex items-center justify-center gap-1.5 transition';
+      btnText.textContent = `✅ 모델 학습 완료 (총 ${total}장 학습됨)`;
+
+      // 웹캠이나 미리보기 이미지가 있다면 즉시 판별 실행
+      const previewImg = document.getElementById('aiPreviewImg');
+      if (state.ai.webcamStream) {
+        runWebcamAIPrediction();
+      } else if (previewImg && !previewImg.classList.contains('hidden') && previewImg.src) {
+        const vec = extractFeatureVectorFromSource(previewImg);
+        const res = classifyFeatureVector(vec);
+        if (res) applyAIPredictionResult(res.bestClass, res.probs);
+      }
+      logMsg(`🧠 AI 모델 학습이 완료되었습니다! (총 ${total}장의 이미지로 학습됨)`);
+    }
+
+    async function startAIWebcam() {
+      const badge = document.getElementById('aiCamStatusBadge');
+      const helpText = document.getElementById('aiCamHelpText');
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        badge.textContent = '카메라 미지원 환경';
+        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-200 text-rose-800';
+        helpText.innerHTML = '⚠️ 현재 미리보기 창에서는 카메라 권한이 차단될 수 있습니다.<br/>권한을 허용하거나 각 클래스의 <b>[🖼️ 이미지 첨부]</b>를 사용하세요!';
+        logMsg('⚠️ 미리보기 창에서는 브라우저 보안상 카메라가 차단될 수 있습니다. 이미지 첨부를 이용해 주세요.');
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 } });
+        state.ai.webcamStream = stream;
+        const video = document.getElementById('aiWebcam');
+        video.srcObject = stream;
+        video.classList.remove('hidden');
+        document.getElementById('aiPreviewImg').classList.add('hidden');
+        document.getElementById('aiCamPlaceholder').classList.add('hidden');
+
+        badge.textContent = '카메라 작동중 ●';
+        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-900';
+
+        if (state.ai.predictTimer) clearInterval(state.ai.predictTimer);
+        state.ai.predictTimer = setInterval(runWebcamAIPrediction, 250);
+        logMsg('📷 AI 카메라가 정상 작동합니다! 각 클래스의 [📷 카메라 촬영]으로 데이터를 모은 뒤 [🧠 AI 모델 학습하기]를 누르세요.');
+      } catch (e) {
+        badge.textContent = '카메라 권한 차단됨';
+        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-200 text-rose-800';
+        helpText.innerHTML = `⚠️ 카메라 접근 불가 (${e.name || '권한 차단'}).<br/>브라우저 카메라 권한을 허용하거나 각 클래스의 <b>[🖼️ 이미지 첨부]</b>를 이용하세요!`;
+        logMsg(`⚠️ 카메라를 열 수 없습니다(${e.name}). 브라우저 카메라 권한을 확인하거나 이미지 첨부를 이용하세요.`);
+      }
+    }
+
+    function extractFeatureVectorFromSource(sourceEl) {
+      const canvas = document.getElementById('aiSampleCanvas');
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(sourceEl, 0, 0, 16, 12);
+      const data = ctx.getImageData(0, 0, 16, 12).data;
+      const vec = [];
+      for (let i = 0; i < data.length; i += 4) {
+        vec.push(data[i] / 255, data[i + 1] / 255, data[i + 2] / 255);
+      }
+      return vec;
+    }
+
+    function createThumbnailDataURL(sourceEl) {
+      const c = document.createElement('canvas');
+      c.width = 48;
+      c.height = 36;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(sourceEl, 0, 0, 48, 36);
+      return c.toDataURL('image/jpeg', 0.75);
+    }
+
+    function createColorSwatchDataURL(hexColor, labelText) {
+      const c = document.createElement('canvas');
+      c.width = 48;
+      c.height = 36;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = hexColor;
+      ctx.fillRect(0, 0, 48, 36);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(labelText, 24, 22);
+      return c.toDataURL('image/png');
+    }
+
+    function loadImageElementFromFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = reject;
+          img.src = reader.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function uploadAISamples(classIdx, inputEl) {
+      const files = Array.from(inputEl.files || []);
+      if (files.length === 0) return;
+      for (const file of files) {
+        try {
+          const img = await loadImageElementFromFile(file);
+          const vec = extractFeatureVectorFromSource(img);
+          const thumb = createThumbnailDataURL(img);
+          state.ai.samples[classIdx].push({ vec, thumb });
+
+          const preview = document.getElementById('aiPreviewImg');
+          preview.src = img.src;
+          preview.classList.remove('hidden');
+          document.getElementById('aiWebcam').classList.add('hidden');
+          document.getElementById('aiCamPlaceholder').classList.add('hidden');
+        } catch (err) {
+          console.warn('Image load error:', err);
+        }
+      }
+      updateAISampleCounts();
+      markAIModelNeedsTraining();
+      inputEl.value = '';
+      logMsg(`🖼️ '${state.ai.classNames[classIdx]}'에 이미지 ${files.length}장을 추가했습니다. 아래 [🧠 AI 모델 학습하기] 버튼을 눌러 학습시키세요!`);
+    }
+
+    function removeAISampleItem(classIdx, sampleIdx) {
+      state.ai.samples[classIdx].splice(sampleIdx, 1);
+      updateAISampleCounts();
+      markAIModelNeedsTraining();
+    }
+
+    function classifyFeatureVector(curVec) {
+      if (!state.ai.isTrained) return null;
+      const total = state.ai.samples.reduce((acc, arr) => acc + arr.length, 0);
+      if (total === 0) return null;
+
+      const minDists = [Infinity, Infinity, Infinity];
+      for (let c = 0; c < 3; c++) {
+        for (const item of state.ai.samples[c]) {
+          const sample = item.vec || item;
+          let dist = 0;
+          const len = Math.min(curVec.length, sample.length);
+          for (let i = 0; i < len; i++) {
+            const d = curVec[i] - sample[i];
+            dist += d * d;
+          }
+          if (dist < minDists[c]) minDists[c] = dist;
+        }
+      }
+
+      const scores = minDists.map(d => (d === Infinity ? 0 : 1 / (d + 0.05)));
+      const sumScore = scores.reduce((a, b) => a + b, 0) || 1;
+      const probs = scores.map(s => Math.round((s / sumScore) * 100));
+      let bestClass = 0;
+      if (probs[1] > probs[bestClass]) bestClass = 1;
+      if (probs[2] > probs[bestClass]) bestClass = 2;
+      return { bestClass, probs };
+    }
+
+    async function predictFromImageFile(inputEl) {
+      const file = inputEl.files && inputEl.files[0];
+      if (!file) return;
+      const img = await loadImageElementFromFile(file);
+      const preview = document.getElementById('aiPreviewImg');
+      preview.src = img.src;
+      preview.classList.remove('hidden');
+      document.getElementById('aiWebcam').classList.add('hidden');
+      document.getElementById('aiCamPlaceholder').classList.add('hidden');
+
+      if (!state.ai.isTrained) {
+        logMsg('⚠️ 먼저 [🧠 AI 모델 학습하기] 버튼을 눌러 모델을 학습시킨 뒤 판별해 주세요!');
+        inputEl.value = '';
+        return;
+      }
+
+      const vec = extractFeatureVectorFromSource(img);
+      const res = classifyFeatureVector(vec);
+      if (res) {
+        applyAIPredictionResult(res.bestClass, res.probs);
+        logMsg(`🔍 사진 판별 결과: '${state.ai.classNames[res.bestClass]}' (${res.probs[res.bestClass]}%)`);
+      }
+      inputEl.value = '';
+    }
+
+    function captureAISample(classIdx) {
+      if (state.ai.webcamStream) {
+        const video = document.getElementById('aiWebcam');
+        const vec = extractFeatureVectorFromSource(video);
+        const thumb = createThumbnailDataURL(video);
+        state.ai.samples[classIdx].push({ vec, thumb });
+        logMsg(`📷 '${state.ai.classNames[classIdx]}'에 카메라 장면을 캡처했습니다. [🧠 AI 모델 학습하기]를 눌러 반영하세요!`);
+      } else {
+        const colors = ['#10b981', '#f43f5e', '#f59e0b'];
+        const labels = ['출발', '정지', '회전'];
+        const base = classIdx === 0 ? 0.85 : (classIdx === 1 ? 0.15 : 0.5);
+        const vec = Array.from({ length: 576 }, (_, i) => base + ((i % 5) * 0.02));
+        const thumb = createColorSwatchDataURL(colors[classIdx], labels[classIdx]);
+        state.ai.samples[classIdx].push({ vec, thumb });
+        logMsg(`✨ 카메라가 꺼져 있어 '${state.ai.classNames[classIdx]}' 샘플 카드를 추가했습니다. [🧠 AI 모델 학습하기]를 눌러 학습시키세요!`);
+      }
+      updateAISampleCounts();
+      markAIModelNeedsTraining();
+    }
+
+    function loadDemoAIPreset() {
+      const colors = ['#10b981', '#f43f5e', '#f59e0b'];
+      const labels = ['출발', '정지', '회전'];
+      for (let c = 0; c < 3; c++) {
+        state.ai.samples[c] = [];
+        for (let k = 0; k < 3; k++) {
+          const base = c === 0 ? 0.85 : (c === 1 ? 0.15 : 0.5);
+          const vec = Array.from({ length: 576 }, () => base + (Math.random() - 0.5) * 0.04);
+          const thumb = createColorSwatchDataURL(colors[c], `${labels[c]}#${k + 1}`);
+          state.ai.samples[c].push({ vec, thumb });
+        }
+      }
+      updateAISampleCounts();
+      trainAIModel();
+    }
+
+    function resetAIDataset() {
+      state.ai.samples = [[], [], []];
+      state.ai.isTrained = false;
+      updateAISampleCounts();
+      document.getElementById('aiTrainProgressWrap').classList.add('hidden');
+      const btn = document.getElementById('btnTrainAIModel');
+      const btnText = document.getElementById('btnTrainAIText');
+      btn.className = 'flex-1 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 active:scale-95 text-white font-extrabold text-xs shadow-md flex items-center justify-center gap-1.5 transition';
+      btnText.textContent = 'AI 모델 학습하기 (미학습)';
+      logMsg('🗑️ AI 학습 데이터를 모두 초기화했습니다.');
+    }
+
+    function updateAISampleCounts() {
+      for (let c = 0; c < 3; c++) {
+        const list = state.ai.samples[c];
+        document.getElementById('aiCount_' + c).textContent = list.length;
+        const thumbBox = document.getElementById('aiThumbs_' + c);
+        if (thumbBox) {
+          thumbBox.innerHTML = list.map((item, idx) => `
+            <div class="relative group w-11 h-8 rounded overflow-hidden border border-slate-300 bg-slate-200 shadow-xs">
+              <img src="${item.thumb}" alt="샘플" class="w-full h-full object-cover" />
+              <button onclick="removeAISampleItem(${c}, ${idx})" title="이 이미지 삭제"
+                      class="absolute inset-0 bg-black/60 text-white text-[10px] font-bold opacity-0 group-hover:opacity-100 flex items-center justify-center transition">✕</button>
+            </div>
+          `).join('');
+        }
+      }
+    }
+
+    function runWebcamAIPrediction() {
+      if (!state.ai.webcamStream || !state.ai.isTrained) return;
+      const video = document.getElementById('aiWebcam');
+      const cur = extractFeatureVectorFromSource(video);
+      const res = classifyFeatureVector(cur);
+      if (res) {
+        applyAIPredictionResult(res.bestClass, res.probs);
+      }
+    }
+
+    function applyAIPredictionResult(classIdx, probs) {
+      state.ai.currentClass = classIdx;
+      const name = state.ai.classNames[classIdx] || '클래스 1 (출발)';
+      const topPct = probs[classIdx] || 96;
+      document.getElementById('aiCurrentBadge').textContent = name;
+      const modalPred = document.getElementById('modalAIPrediction');
+      if (modalPred) modalPred.textContent = `${name} · ${topPct}%`;
+
+      for (let i = 0; i < 3; i++) {
+        const pct = probs[i] ?? (i === classIdx ? 96 : 2);
+        const valEl = document.getElementById('aiProbVal_' + i);
+        const barEl = document.getElementById('aiProbBar_' + i);
+        if (valEl) valEl.textContent = pct + '%';
+        if (barEl) barEl.style.width = pct + '%';
+      }
+    }
+
+    function setSimulatedAIClass(classIdx) {
+      const probs = [0, 1, 2].map(i => (i === classIdx ? 96 : 2));
+      applyAIPredictionResult(classIdx, probs);
+    }
+
+    /* =========================================================================
+       9. 유틸리티 & 블록 렌더링 / 데이터 관리
+    ========================================================================= */
+    function logMsg(text) {
+      document.getElementById('executionLog').textContent = text;
+    }
+
+    let blockIdCounter = 1;
+
+    function createBlockNode(type, customParams = null) {
+      const def = getBlockDef(type);
+      const baseParams = def ? JSON.parse(JSON.stringify(def.defaultParams || {})) : {};
+      if (customParams) Object.assign(baseParams, customParams);
+      const node = {
+        id: 'blk_' + (blockIdCounter++),
+        type,
+        params: baseParams
+      };
+      if (isContainerBlock(type)) node.children = [];
+      if (hasElseBranch(type)) node.elseChildren = [];
+      return node;
+    }
+
+    function cloneOrBuild(raw) {
+      const node = createBlockNode(raw.type, raw.params || {});
+      if (isContainerBlock(raw.type)) {
+        node.children = (raw.children || []).map(c => cloneOrBuild(c));
+      }
+      if (hasElseBranch(raw.type)) {
+        node.elseChildren = (raw.elseChildren || []).map(c => cloneOrBuild(c));
+      }
+      return node;
+    }
+
+    function findBlockById(list, id) {
+      for (const b of list) {
+        if (b.id === id) return b;
+        if (b.children) {
+          const f1 = findBlockById(b.children, id);
+          if (f1) return f1;
+        }
+        if (b.elseChildren) {
+          const f2 = findBlockById(b.elseChildren, id);
+          if (f2) return f2;
+        }
+      }
+      return null;
+    }
+
+    function removeBlockById(list, id) {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].id === id) {
+          return list.splice(i, 1)[0];
+        }
+        if (list[i].children) {
+          const r1 = removeBlockById(list[i].children, id);
+          if (r1) return r1;
+        }
+        if (list[i].elseChildren) {
+          const r2 = removeBlockById(list[i].elseChildren, id);
+          if (r2) return r2;
+        }
+      }
+      return null;
+    }
+
+    function updateBlockParam(el) {
+      const blockEl = el.closest('[data-block-id]');
+      if (!blockEl) return;
+      const blk = findBlockById(state.workspaceBlocks, blockEl.dataset.blockId);
+      if (!blk) return;
+      const key = el.dataset.param;
+      blk.params[key] = el.type === 'number' ? Number(el.value) : el.value;
+    }
+
+    function testVoicePreview(btnEl) {
+      const blockEl = btnEl.closest('[data-block-id]');
+      if (!blockEl) return;
+      const blk = findBlockById(state.workspaceBlocks, blockEl.dataset.blockId);
+      if (!blk) return;
+      const p = blk.params || {};
+      const txt = blk.type === 'ai_speak_result'
+        ? `인식된 신호는 ${state.ai.classNames[state.ai.currentClass] || '출발'} 입니다.`
+        : (p.text || '안녕하세요, 알티노입니다.');
+      speakKoreanTTS(txt, p.rate || 1.0, false);
+    }
+
+    // 0.00초 즉시 재생 한국어 음성 엔진 (속도 조절 지원)
+    let ttsPlaybackEpoch = 0;
+
+    function stopAllVoicePlayback() {
+      ttsPlaybackEpoch++;
+      if ('speechSynthesis' in window) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
+    }
+
+    async function speakKoreanTTS(text, rate = 1.0, waitUntilEnd = true) {
+      const rawMsg = String(text || '').trim();
+      if (!rawMsg) return;
+      const numRate = Math.max(0.5, Math.min(2.0, parseFloat(rate) || 1.0));
+      logMsg(`🔊 AI 음성 (${numRate}배속): "${rawMsg}"`);
+
+      stopAllVoicePlayback();
+      const myEpoch = ttsPlaybackEpoch;
+
+      return new Promise((resolve) => {
+        if (myEpoch !== ttsPlaybackEpoch || state.stopRequested || !('speechSynthesis' in window)) {
+          resolve();
+          return;
+        }
+        try {
+          if (cachedKoVoices.length === 0) refreshKoreanVoices();
+          const utter = new SpeechSynthesisUtterance(rawMsg);
+          if (cachedKoVoices.length > 0) utter.voice = cachedKoVoices[0];
+          utter.lang = 'ko-KR';
+          utter.pitch = 1.0;
+          utter.rate = numRate;
+
+          if (!waitUntilEnd) {
+            window.speechSynthesis.speak(utter);
+            resolve();
+            return;
+          }
+          utter.onend = () => resolve();
+          utter.onerror = () => resolve();
+          window.speechSynthesis.speak(utter);
+        } catch (e) {
+          resolve();
+        }
+      });
+    }
+
+    function selectCategory(cat) {
+      state.currentCategory = cat;
+      document.querySelectorAll('.cat-btn').forEach(btn => {
+        if (btn.dataset.cat === cat) {
+          btn.className = 'cat-btn px-2 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-600 text-white shadow-sm transition';
+        } else {
+          btn.className = 'cat-btn px-2 py-1.5 rounded-xl text-xs font-bold bg-white text-slate-700 hover:bg-slate-50 transition';
+        }
+      });
+      renderPalette();
+    }
+
+    function renderPalette() {
+      const container = document.getElementById('paletteList');
+      if (!container) return;
+      const list = PALETTE_BLOCKS[state.currentCategory] || [];
+      container.innerHTML = list.map(b => `
+        <div onpointerdown="startPaletteDrag(event, '${b.type}')"
+             onclick="if(!dragState.hasMoved) addBlockFromPalette('${b.type}')"
+             class="code-block cursor-grab active:cursor-grabbing px-3.5 py-2.5 rounded-xl text-white font-extrabold text-xs border shadow-sm flex items-center justify-between gap-2 ${b.color}">
+          <span class="flex items-center gap-1.5"><span class="opacity-75">⠿</span><span>${b.label}</span></span>
+          <span class="px-1.5 py-0.5 rounded bg-black/20 text-[10px]">+ 추가</span>
+        </div>
+      `).join('');
+    }
+
+    function addBlockFromPalette(type) {
+      const newBlk = createBlockNode(type);
+      state.workspaceBlocks.push(newBlk);
+      renderWorkspace();
+      logMsg(`🧩 '${getBlockDef(type)?.label}' 블록을 추가했습니다.`);
+    }
+
+    function deleteWorkspaceBlock(e, id) {
+      e.stopPropagation();
+      removeBlockById(state.workspaceBlocks, id);
+      renderWorkspace();
+      logMsg('🗑️ 블록을 삭제했습니다.');
+    }
+
+    function unwrapContainerBlock(e, id) {
+      e.stopPropagation();
+      function unwrapInList(list) {
+        for (let i = 0; i < list.length; i++) {
+          if (list[i].id === id) {
+            const target = list[i];
+            const inner = [...(target.children || []), ...(target.elseChildren || [])];
+            list.splice(i, 1, ...inner);
+            return true;
+          }
+          if (list[i].children && unwrapInList(list[i].children)) return true;
+          if (list[i].elseChildren && unwrapInList(list[i].elseChildren)) return true;
+        }
+        return false;
+      }
+      if (unwrapInList(state.workspaceBlocks)) {
+        renderWorkspace();
+        logMsg('📤 반복/조건 틀을 해제하고 안쪽 블록을 바깥으로 꺼냈습니다.');
+      }
+    }
+
+    function renderWorkspace() {
+      const container = document.getElementById('workspaceContainer');
+      if (!container) return;
+      if (state.workspaceBlocks.length === 0) {
+        container.innerHTML = `<div class="drop-slot h-16 mt-2 rounded-xl border-2 border-dashed border-slate-300 flex items-center justify-center text-xs text-slate-400 font-bold" data-drop-list="root" data-drop-index="0">왼쪽 꾸러미에서 블록을 클릭하거나 여기로 끌어다 놓으세요</div>`;
+      } else {
+        container.innerHTML = renderBlockListHTML(state.workspaceBlocks, 'root');
+      }
+      updateBlockCount();
+    }
+
+    function renderBlockListHTML(list, listPath) {
+      let html = `<div class="drop-slot" data-drop-list="${listPath}" data-drop-index="0"></div>`;
+      list.forEach((blk, idx) => {
+        const def = getBlockDef(blk.type);
+        const colorClass = def ? def.color : 'bg-slate-600 border-slate-700';
+        const innerLabel = def ? def.render(blk.params) : blk.type;
+
+        if (isContainerBlock(blk.type)) {
+          const childPath = `${listPath}.${blk.id}.children`;
+          const childrenHTML = blk.children && blk.children.length > 0
+            ? renderBlockListHTML(blk.children, childPath)
+            : `<div class="drop-slot h-6 flex items-center text-[11px] text-slate-400 italic px-2" data-drop-list="${childPath}" data-drop-index="0">여기에 실행할 블록을 끌어다 놓으세요</div>`;
+
+          let elseHTML = '';
+          if (hasElseBranch(blk.type)) {
+            const elsePath = `${listPath}.${blk.id}.elseChildren`;
+            const elseInner = blk.elseChildren && blk.elseChildren.length > 0
+              ? renderBlockListHTML(blk.elseChildren, elsePath)
+              : `<div class="drop-slot h-6 flex items-center text-[11px] text-slate-400 italic px-2" data-drop-list="${elsePath}" data-drop-index="0">아니면 실행할 블록을 놓으세요</div>`;
+            elseHTML = `
+              <div class="px-3 py-1 text-[11px] font-extrabold text-white/95 border-t border-white/20">아니면 (Else)</div>
+              <div class="ml-3 pl-2 py-1 bg-white/90 text-slate-800 rounded-l-lg border-l-4 border-white/40">
+                ${elseInner}
+              </div>
+            `;
+          }
+
+          html += `
+            <div id="dom_${blk.id}" data-block-id="${blk.id}" data-list-path="${listPath}"
+                 onpointerdown="startWorkspaceDrag(event, '${blk.id}', '${listPath}', ${idx})"
+                 class="code-block puzzle-piece text-white font-bold text-xs border ${colorClass}">
+              <div class="px-3 py-2 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="opacity-70 cursor-grab">⠿</span>
+                  <div>${innerLabel}</div>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button onclick="unwrapContainerBlock(event, '${blk.id}')" onpointerdown="event.stopPropagation()" title="반복/조건 틀만 떼어내고 안쪽 블록 꺼내기"
+                          class="px-1.5 h-5 rounded-full bg-white/20 hover:bg-white/35 text-white text-[10px] font-extrabold flex items-center justify-center">틀 해제</button>
+                  <button onclick="deleteWorkspaceBlock(event, '${blk.id}')" onpointerdown="event.stopPropagation()" title="블록 삭제"
+                          class="w-5 h-5 rounded-full bg-black/25 hover:bg-black/45 text-white text-[10px] flex items-center justify-center">✕</button>
+                </div>
+              </div>
+              <div class="ml-3 pl-1 py-0.5 bg-white/95 text-slate-800 rounded-l-lg border-l-4 border-white/40 flex flex-col">
+                ${childrenHTML}
+              </div>
+              ${elseHTML}
+              <div class="h-3"></div>
+            </div>
+            <div class="drop-slot" data-drop-list="${listPath}" data-drop-index="${idx + 1}"></div>
+          `;
+        } else {
+          html += `
+            <div id="dom_${blk.id}" data-block-id="${blk.id}" data-list-path="${listPath}"
+                 onpointerdown="startWorkspaceDrag(event, '${blk.id}', '${listPath}', ${idx})"
+                 class="code-block puzzle-piece px-3 py-2 text-white font-bold text-xs border ${colorClass} flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="opacity-70 cursor-grab">⠿</span>
+                <div>${innerLabel}</div>
+              </div>
+              <button onclick="deleteWorkspaceBlock(event, '${blk.id}')" onpointerdown="event.stopPropagation()"
+                      class="w-5 h-5 rounded-full bg-black/25 hover:bg-black/45 text-white text-[10px] flex items-center justify-center shrink-0">✕</button>
+            </div>
+            <div class="drop-slot" data-drop-list="${listPath}" data-drop-index="${idx + 1}"></div>
+          `;
+        }
+      });
+      return html;
+    }
+
+    // 초기 실행
+    window.addEventListener('DOMContentLoaded', () => {
+      if (window.self !== window.top) {
+        document.getElementById('iframeNoticeBar').classList.remove('hidden');
+      }
+      refreshKoreanVoices();
+      initDotMatrixUI();
+      renderPalette();
+      selectMission('1');
+      requestAnimationFrame(drawSimulatorCanvas);
+    });
+  </script>
+</body>
+</html>
