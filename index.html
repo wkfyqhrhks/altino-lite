@@ -279,7 +279,7 @@
         </div>
 
         <!-- 캔버스 컨테이너 -->
-        <div class="relative w-full aspect-square max-h-[340px] mx-auto rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-900 shadow-inner">
+        <div class="relative w-full max-w-[340px] aspect-square mx-auto rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-900 shadow-inner">
           <canvas id="simCanvas" class="w-full h-full block"></canvas>
           <!-- 텔레메트리 오버레이 -->
           <div class="absolute top-2 left-2 bg-slate-950/75 text-white px-2.5 py-1 rounded-lg text-[11px] font-mono-code backdrop-blur-sm">
@@ -400,374 +400,22 @@
     </section>
   </main>
 
+  <!-- 하드웨어 연결 안내 모달 (미리보기 iframe 환경 및 브라우저 차단 시 표시) -->
+  <div id="hwGuideModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 id="hwGuideTitle" class="text-base font-black text-slate-900">🔌 하드웨어 연결 안내</h3>
+        <button onclick="closeHwGuideModal()" class="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 font-black text-slate-600 text-xs">✕</button>
+      </div>
+      <div id="hwGuideBody" class="text-xs text-slate-700 leading-relaxed space-y-2"></div>
+      <div class="pt-2 flex justify-end">
+        <button onclick="closeHwGuideModal()" class="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-600 text-white text-xs font-black">확인했습니다</button>
+      </div>
+    </div>
+  </div>
+
   <script>
-    // =========================================================================
-    // 1. 전역 상태(State) 및 미션 데이터 정의
-    // =========================================================================
-    const state = {
-      selectedCategory: 'drive',
-      workspaceBlocks: [],
-      variables: { 점수: 0, 속도: 350, 횟수: 0 },
-      isRunning: false,
-      stopRequested: false,
-      // 차량 상태
-      car: {
-        x: 90,
-        y: 310,
-        angle: -90, // 위쪽 방향(-90도)
-        leftSpeed: 0,
-        rightSpeed: 0,
-        steering: 0,
-        headlight: false,
-        brakelight: false,
-        leftSignal: false,
-        rightSignal: false,
-        buzzer: 0,
-        dotMatrix: Array(8).fill(0)
-      },
-      // 센서 상태
-      sensors: {
-        ir1: 20, // 전방 좌
-        ir2: 25, // 전방 중앙
-        ir3: 20, // 전방 우
-        ir4: 15, // 좌측
-        ir5: 15, // 우측
-        ir6: 10, // 후방
-        cds: 520 // 조도 센서
-      },
-      // 하드웨어 연결 상태
-      hw: {
-        type: 'sim', // 'sim' | 'serial' | 'ble'
-        port: null,
-        writer: null,
-        reader: null,
-        bleDevice: null,
-        bleTxChar: null,
-        bleRxChar: null,
-        isSending: false,
-        reconnectAttempts: 0
-      },
-      // AI 비전 상태
-      aiVision: {
-        active: false,
-        stream: null,
-        detectedColor: '없음',
-        rgb: [0, 0, 0]
-      },
-      missionId: '1',
-      missionCleared: false
-    };
-
-    const MISSIONS = {
-      '1': {
-        start: { x: 90, y: 310, angle: -90 },
-        goal: { x: 310, y: 90, r: 34 },
-        obstacles: []
-      },
-      '2': {
-        start: { x: 80, y: 320, angle: -90 },
-        goal: { x: 320, y: 100, r: 34 },
-        obstacles: [
-          { x: 160, y: 170, w: 180, h: 40 },
-          { x: 160, y: 210, w: 40, h: 140 }
-        ]
-      },
-      '3': {
-        start: { x: 70, y: 200, angle: 0 },
-        goal: { x: 340, y: 200, r: 32 },
-        obstacles: [
-          { x: 145, y: 155, w: 36, h: 90 },
-          { x: 245, y: 80, w: 36, h: 90 },
-          { x: 245, y: 230, w: 36, h: 90 }
-        ]
-      },
-      '4': {
-        start: { x: 75, y: 325, angle: 0 },
-        goal: { x: 325, y: 75, r: 32 },
-        obstacles: [
-          { x: 60, y: 215, w: 210, h: 28 },
-          { x: 130, y: 125, w: 210, h: 28 }
-        ]
-      }
-    };
-
-    // =========================================================================
-    // 2. 46종 전체 블록 팔레트 정의 (시작 모자 블록 + 6개 카테고리)
-    // =========================================================================
-    const PALETTE_BLOCKS = [
-      // 1. 주행/조향 (9종)
-      { type: 'move_forward', cat: 'drive', label: '앞으로 가기 (속도·거리/시간)', defaults: { speed: 350, val: 1, unit: '칸' } },
-      { type: 'move_backward', cat: 'drive', label: '뒤로 가기 (속도·거리/시간)', defaults: { speed: 320, val: 1, unit: '칸' } },
-      { type: 'turn_angle', cat: 'drive', label: '방향 회전하기 (각도)', defaults: { dir: '오른쪽', deg: 90 } },
-      { type: 'steer_move', cat: 'drive', label: '조향 각도로 주행하기', defaults: { steer: '우회전', speed: 340, sec: 1.2 } },
-      { type: 'motor_dual', cat: 'drive', label: '좌·우 바퀴 속도 개별 설정', defaults: { left: 350, right: 350 } },
-      { type: 'stop_car', cat: 'drive', label: '자동차 즉시 정지하기', defaults: {} },
-      { type: 'circle_drive', cat: 'drive', label: '원 그리기 자율주행', defaults: { dir: '오른쪽', sec: 2.5 } },
-      { type: 'avoid_step', cat: 'drive', label: '전방 장애물 회피 기동', defaults: {} },
-      { type: 'align_north', cat: 'drive', label: '차량 방향 북쪽(0°) 정렬', defaults: {} },
-
-      // 2. LED/도트 (9종)
-      { type: 'led_head', cat: 'led', label: '전조등 켜기/끄기', defaults: { state: '켜기' } },
-      { type: 'led_brake', cat: 'led', label: '브레이크등 켜기/끄기', defaults: { state: '켜기' } },
-      { type: 'led_signal', cat: 'led', label: '방향지시등 제어', defaults: { side: '양쪽 비상등', state: '켜기' } },
-      { type: 'led_hazard', cat: 'led', label: '비상등 깜빡이기 (횟수)', defaults: { times: 3 } },
-      { type: 'led_all_off', cat: 'led', label: '모든 차량 LED 끄기', defaults: {} },
-      { type: 'dot_preset', cat: 'led', label: '8×8 도트 모양 출력', defaults: { shape: '하트' } },
-      { type: 'dot_char', cat: 'led', label: '8×8 도트 문자/숫자 표시', defaults: { ch: 'A' } },
-      { type: 'dot_pixel', cat: 'led', label: '8×8 도트 특정 좌표 켜기', defaults: { x: 4, y: 4, on: '켜기' } },
-      { type: 'dot_clear', cat: 'led', label: '8×8 도트 화면 지우기', defaults: {} },
-
-      // 3. 소리/악보 (5종)
-      { type: 'play_note', cat: 'sound', label: '계이름 부저 연주하기', defaults: { note: '도(C4)', sec: 0.4 } },
-      { type: 'play_melody', cat: 'sound', label: '내장 멜로디 연주하기', defaults: { song: '학교종' } },
-      { type: 'horn_beep', cat: 'sound', label: '자동차 경적 울리기 (빵빵!)', defaults: { times: 2 } },
-      { type: 'siren_sound', cat: 'sound', label: '경찰차·구급차 사이렌 울리기', defaults: { sec: 1.5 } },
-      { type: 'buzzer_off', cat: 'sound', label: '부저 소리 끄기', defaults: {} },
-
-      // 4. 흐름/조건 (9종 - 기본 시작 모자 블록 & 키보드 이벤트 포함)
-      { type: 'when_start', cat: 'flow', isHat: true, label: '🚩 시작하기 버튼을 클릭했을 때', defaults: {} },
-      { type: 'when_key', cat: 'flow', isHat: true, label: '⌨️ 키보드를 눌렀을 때', defaults: { key: '스페이스' } },
-      { type: 'wait_sec', cat: 'flow', label: '기다리기 (초)', defaults: { sec: 1 } },
-      { type: 'wait_until_sensor', cat: 'flow', label: '센서 조건이 될 때까지 기다리기', defaults: { sensor: '전방 IR', op: '>', val: 120 } },
-      { type: 'repeat_n', cat: 'flow', isContainer: true, label: '반복하기 (N번)', defaults: { count: 4 } },
-      { type: 'repeat_until_goal', cat: 'flow', isContainer: true, label: '목표 지점 도착까지 반복하기', defaults: {} },
-      { type: 'if_sensor', cat: 'flow', isContainer: true, label: '만약 센서 값이 조건이라면', defaults: { sensor: '전방 IR', op: '>', val: 110 } },
-      { type: 'if_var', cat: 'flow', isContainer: true, label: '만약 변수 값이 조건이라면', defaults: { varName: '점수', op: '>=', val: 3 } },
-      { type: 'break_loop', cat: 'flow', label: '현재 반복 즉시 빠져나가기', defaults: {} },
-
-      // 5. 변수/연산 (7종)
-      { type: 'var_set', cat: 'var', label: '변수 값 정하기', defaults: { varName: '점수', val: 0 } },
-      { type: 'var_change', cat: 'var', label: '변수 값만큼 바꾸기', defaults: { varName: '점수', delta: 1 } },
-      { type: 'var_random', cat: 'var', label: '변수에 난수(랜덤) 저장하기', defaults: { varName: '속도', min: 250, max: 450 } },
-      { type: 'var_sensor_store', cat: 'var', label: '센서 측정값을 변수에 저장', defaults: { varName: '점수', sensor: '전방 IR' } },
-      { type: 'drive_by_var', cat: 'var', label: '변수 속도 값으로 전진하기', defaults: { varName: '속도', sec: 1 } },
-      { type: 'log_var', cat: 'var', label: '변수 값을 콘솔에 출력하기', defaults: { varName: '점수' } },
-      { type: 'reset_all_vars', cat: 'var', label: '모든 변수 0으로 초기화', defaults: {} },
-
-      // 6. AI 음성·비전 (7종)
-      { type: 'ai_speak_wait', cat: 'ai', label: '🗣️ AI 음성으로 말하기 (끝까지 기다림)', defaults: { text: '출발합니다! 안전 운전하세요.', rate: '1.0' } },
-      { type: 'ai_speak_async', cat: 'ai', label: '⚡ AI 음성으로 말하기 (주행과 동시)', defaults: { text: '전방에 장애물이 감지되었습니다.', rate: '1.15' } },
-      { type: 'ai_speak_sensor', cat: 'ai', label: '📊 현재 센서/변수 상태 음성 안내', defaults: { target: '전방 거리 센서' } },
-      { type: 'ai_stop_speech', cat: 'ai', label: '🔇 AI 음성 말하기 즉시 중지', defaults: {} },
-      { type: 'if_ai_color', cat: 'ai', isContainer: true, label: '📷 만약 카메라에 색상이 보이면', defaults: { color: '빨강' } },
-      { type: 'wait_ai_color', cat: 'ai', label: '📷 카메라에 색상이 보일 때까지 대기', defaults: { color: '초록' } },
-      { type: 'ai_auto_traffic', cat: 'ai', label: '🚦 AI 신호등 색상 자동 판단 주행', defaults: {} }
-    ];
-
-    const DOT_SHAPES = {
-      '하트': [0x00, 0x66, 0xFF, 0xFF, 0xFF, 0x7E, 0x3C, 0x18],
-      '웃음': [0x3C, 0x42, 0xA5, 0x81, 0xA5, 0x99, 0x42, 0x3C],
-      '화살표위': [0x18, 0x3C, 0x7E, 0xDB, 0x18, 0x18, 0x18, 0x18],
-      '정지X': [0x81, 0x42, 0x24, 0x18, 0x18, 0x24, 0x42, 0x81],
-      '별': [0x18, 0x18, 0xFF, 0x7E, 0x3C, 0x66, 0xC3, 0x81]
-    };
-
-    const DOT_CHARS = {
-      'A': [0x18, 0x24, 0x42, 0x7E, 0x42, 0x42, 0x42, 0x00],
-      'B': [0x7C, 0x42, 0x42, 0x7C, 0x42, 0x42, 0x7C, 0x00],
-      '1': [0x18, 0x38, 0x18, 0x18, 0x18, 0x18, 0x7E, 0x00],
-      '2': [0x3C, 0x42, 0x04, 0x18, 0x20, 0x40, 0x7E, 0x00],
-      '3': [0x3C, 0x42, 0x02, 0x1C, 0x02, 0x42, 0x3C, 0x00],
-      'O': [0x3C, 0x42, 0x42, 0x42, 0x42, 0x42, 0x3C, 0x00],
-      'X': [0x42, 0x24, 0x18, 0x18, 0x24, 0x42, 0x00, 0x00]
-    };
-
-    const NOTE_FREQS = {
-      '도(C4)': 261.63,
-      '레(D4)': 293.66,
-      '미(E4)': 329.63,
-      '파(F4)': 349.23,
-      '솔(G4)': 392.00,
-      '라(A4)': 440.00,
-      '시(B4)': 493.88,
-      '높은도(C5)': 523.25
-    };
-
-    const NOTE_BYTES = {
-      '도(C4)': 37, '레(D4)': 39, '미(E4)': 41, '파(F4)': 42,
-      '솔(G4)': 44, '라(A4)': 46, '시(B4)': 48, '높은도(C5)': 49
-    };
-
-    // =========================================================================
-    // 3. 한국어 AI 음성 합성 엔진 (0.00초 즉시 재생 + 동시 겹침 차단)
-    // =========================================================================
-    let ttsPlaybackEpoch = 0;
-
-    function stopKoreanTTS() {
-      ttsPlaybackEpoch++;
-      try {
-        if ('speechSynthesis' in window) {
-          window.speechSynthesis.cancel();
-        }
-      } catch (e) {}
-    }
-
-    function pickBestKoreanVoice() {
-      if (!('speechSynthesis' in window)) return null;
-      const voices = window.speechSynthesis.getVoices() || [];
-      const koVoices = voices.filter(v => (v.lang || '').toLowerCase().includes('ko'));
-      if (koVoices.length === 0) return null;
-      // 로컬 내장 한국어 음성 우선, 없으면 첫 번째 한국어 음성
-      return koVoices.find(v => v.localService) || koVoices[0];
-    }
-
-    function speakKoreanTTS(text, rateStr = '1.0', waitForEnd = true) {
-      const cleanText = String(text || '').trim();
-      if (!cleanText) return Promise.resolve();
-
-      // 기존 음성이 재생 중이면 즉시 취소해 동시 겹침 원천 차단
-      stopKoreanTTS();
-      const myEpoch = ttsPlaybackEpoch;
-      const rateVal = Math.max(0.5, Math.min(1.8, parseFloat(rateStr) || 1.0));
-
-      return new Promise((resolve) => {
-        if (!('speechSynthesis' in window)) {
-          logMsg(`🗣️ [음성] ${cleanText}`);
-          resolve();
-          return;
-        }
-
-        try {
-          const utter = new SpeechSynthesisUtterance(cleanText);
-          const voice = pickBestKoreanVoice();
-          if (voice) utter.voice = voice;
-          utter.lang = 'ko-KR';
-          utter.rate = rateVal;
-          utter.pitch = 1.02;
-
-          let settled = false;
-          const finish = () => {
-            if (settled) return;
-            settled = true;
-            resolve();
-          };
-
-          utter.onend = finish;
-          utter.onerror = finish;
-
-          window.speechSynthesis.speak(utter);
-
-          if (!waitForEnd) {
-            finish();
-          } else {
-            // 안전 타임아웃 (브라우저 onend 누락 대비)
-            const maxMs = Math.min(9000, Math.max(1200, cleanText.length * 190 / rateVal));
-            setTimeout(() => {
-              if (myEpoch === ttsPlaybackEpoch) finish();
-              else finish();
-            }, maxMs);
-          }
-        } catch (err) {
-          resolve();
-        }
-      });
-    }
-
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.onvoiceschanged = () => pickBestKoreanVoice();
-    }
-
-    function testSpeakFromPanel() {
-      const txt = document.getElementById('ttsTestInput').value;
-      const rate = document.getElementById('ttsTestRate').value;
-      speakKoreanTTS(txt, rate, false);
-    }
-
-    // =========================================================================
-    // 4. Web Serial (USB 동글) & Web Bluetooth (BLE 무선) 통신 엔진
-    // =========================================================================
-    function buildAltinoTxPacket() {
-      const tx = new Uint8Array(28);
-      tx[0] = 0x02; // STX
-      tx[1] = 0x1C; // Length (28)
-      // tx[2] = Checksum (아래에서 계산)
-      tx[3] = 0x01; // 명령 모드 활성화
-      tx[4] = 0x01; // 조향 모드 활성화
-
-      // 조향각 (-20 ~ +20 -> 0x80 기준)
-      const steerVal = Math.max(-20, Math.min(20, Math.round(state.car.steering)));
-      tx[5] = steerVal === 0 ? 0x00 : (steerVal < 0 ? (0x80 | Math.abs(steerVal)) : steerVal);
-
-      // 우측 모터 (tx[6..7]), 좌측 모터 (tx[8..9])
-      const rSpd = Math.max(-1000, Math.min(1000, Math.round(state.car.rightSpeed)));
-      const lSpd = Math.max(-1000, Math.min(1000, Math.round(state.car.leftSpeed)));
-      const rRaw = rSpd < 0 ? (0x8000 | Math.abs(rSpd)) : rSpd;
-      const lRaw = lSpd < 0 ? (0x8000 | Math.abs(lSpd)) : lSpd;
-
-      tx[6] = (rRaw >> 8) & 0xFF;
-      tx[7] = rRaw & 0xFF;
-      tx[8] = (lRaw >> 8) & 0xFF;
-      tx[9] = lRaw & 0xFF;
-
-      // 8x8 도트 매트릭스 (tx[12..20])
-      tx[12] = 0x01;
-      for (let i = 0; i < 8; i++) {
-        tx[13 + i] = state.car.dotMatrix[i] || 0;
-      }
-
-      // 부저 (tx[21])
-      tx[21] = state.car.buzzer & 0xFF;
-
-      // LED 제어 (tx[22..23])
-      tx[22] = 0x01;
-      let ledByte = 0;
-      if (state.car.headlight) ledByte |= 0x03;
-      if (state.car.brakelight) ledByte |= 0x0C;
-      if (state.car.leftSignal) ledByte |= 0x10;
-      if (state.car.rightSignal) ledByte |= 0x20;
-      tx[23] = ledByte;
-
-      // 체크섬: tx[1] ~ tx[26] 합계의 하위 8비트
-      let sum = 0;
-      for (let i = 1; i <= 26; i++) sum += tx[i];
-      tx[2] = sum & 0xFF;
-      tx[27] = 0x03; // ETX
-      return tx;
-    }
-
-    async function sendAltinoPacketNow() {
-      const tx = buildAltinoTxPacket();
-      const hexEl = document.getElementById('txPacketHex');
-      if (hexEl) {
-        hexEl.textContent = Array.from(tx).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
-      }
-
-      if (state.hw.isSending) return;
-      state.hw.isSending = true;
-      try {
-        if (state.hw.type === 'serial' && state.hw.writer) {
-          await state.hw.writer.write(tx);
-        } else if (state.hw.type === 'ble' && state.hw.bleTxChar) {
-          if (state.hw.bleTxChar.properties.writeWithoutResponse) {
-            await state.hw.bleTxChar.writeValueWithoutResponse(tx);
-          } else {
-            await state.hw.bleTxChar.writeValue(tx);
-          }
-        }
-      } catch (err) {
-        // 전송 일시 지연 무시
-      } finally {
-        state.hw.isSending = false;
-      }
-    }
-
-    function parseAltinoRxPacket(rx) {
-      if (!rx || rx.length < 24) return;
-      // 실제 알티노 센서 값 반영
-      state.sensors.ir1 = rx[7] ?? state.sensors.ir1;
-      state.sensors.ir2 = rx[8] ?? state.sensors.ir2;
-      state.sensors.ir3 = rx[9] ?? state.sensors.ir3;
-      state.sensors.ir4 = rx[10] ?? state.sensors.ir4;
-      state.sensors.ir5 = rx[11] ?? state.sensors.ir5;
-      state.sensors.ir6 = rx[12] ?? state.sensors.ir6;
-      state.sensors.cds = ((rx[13] || 0) << 8) | (rx[14] || 0);
-
-      const rxEl = document.getElementById('rxPacketHex');
-      if (rxEl) {
-        rxEl.textContent = Array.from(rx.slice(0, 28)).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ') + ' ...';
-      }
-    }
-
+// ... existing code ... -->
     function updateHwUI(connected, label) {
       const dot = document.getElementById('hwStatusDot');
       const txt = document.getElementById('hwStatusText');
@@ -783,1438 +431,377 @@
       }
     }
 
+    function showHwGuideModal(title, htmlBody) {
+      document.getElementById('hwGuideTitle').textContent = title;
+      document.getElementById('hwGuideBody').innerHTML = htmlBody;
+      document.getElementById('hwGuideModal').classList.remove('hidden');
+    }
+
+    function closeHwGuideModal() {
+      document.getElementById('hwGuideModal').classList.add('hidden');
+    }
+
+    function isInsideSandboxIframe() {
+      try {
+        return window.self !== window.top;
+      } catch (e) {
+        return true;
+      }
+    }
+
     async function connectWebSerial() {
+      if (isInsideSandboxIframe()) {
+        showHwGuideModal(
+          '🔌 미리보기(iframe)에서는 USB 팝업이 차단됩니다',
+          `<p>현재 화면은 에디터 내부 미리보기 창이므로 브라우저 보안 정책상 USB 시리얼 포트 선택창이 열리지 않습니다.</p>
+           <div class="bg-sky-50 border border-sky-200 rounded-xl p-3 space-y-1 text-sky-950 font-medium">
+             <div><b>1단계:</b> 올려두신 <b>깃허브(GitHub Pages) 주소</b>를 크롬·엣지 일반 탭에서 열어주세요.</div>
+             <div><b>2단계:</b> 알티노 전원 ON 후 USB 무선 동글을 컴퓨터에 꽂아주세요.</div>
+             <div><b>3단계:</b> 상단 <b>[🔌 USB 동글 / COM]</b>을 누르면 포트 선택 팝업이 바로 뜹니다.</div>
+           </div>`
+        );
+        return;
+      }
       if (!('serial' in navigator)) {
-        logMsg('⚠️ 이 브라우저는 Web Serial을 지원하지 않습니다. 크롬/엣지 일반 탭에서 열어주세요.');
+        showHwGuideModal(
+          '⚠️ 브라우저 호환성 안내',
+          `<p>현재 브라우저에서는 Web Serial(USB) 기능을 지원하지 않습니다. PC용 <b>Chrome(크롬)</b> 또는 <b>Edge(엣지)</b> 최신 브라우저에서 열어주세요.</p>`
+        );
         return;
       }
       try {
         const port = await navigator.serial.requestPort();
         await port.open({ baudRate: 115200 });
-        state.hw.type = 'serial';
         state.hw.port = port;
         state.hw.writer = port.writable.getWriter();
-        updateHwUI(true, '🔌 USB 동글 연결됨 (115200bps)');
-        logMsg('✅ 알티노 USB 무선 동글이 연결되었습니다! 코드 실행 시 실물 차량이 함께 움직입니다.');
-
-        // 수신 루프 시작
-        readSerialLoop(port);
+        state.hw.reader = port.readable.getReader();
+        state.hw.connected = true;
+        state.hw.mode = 'serial';
+        updateHwUI(true, '🔌 USB 동글 연결됨');
+        logConsole('✅ 알티노 USB 무선 동글(115200bps)이 연결되었습니다!');
+        readSerialLoop();
       } catch (err) {
-        logMsg('ℹ️ USB 동글 연결이 취소되었거나 포트를 열 수 없습니다.');
+        logConsole('⚠️ USB 연결 취소 또는 오류: ' + err.message);
       }
     }
 
-    async function readSerialLoop(port) {
+    async function readSerialLoop() {
+      let rxBuffer = [];
       try {
-        const reader = port.readable.getReader();
-        state.hw.reader = reader;
-        let buffer = [];
-        while (state.hw.type === 'serial') {
-          const { value, done } = await reader.read();
+        while (state.hw.connected && state.hw.reader) {
+          const { value, done } = await state.hw.reader.read();
           if (done) break;
           if (value) {
             for (const b of value) {
-              if (buffer.length === 0 && b !== 0x02) continue;
-              buffer.push(b);
-              if (buffer.length === 56) {
-                parseAltinoRxPacket(new Uint8Array(buffer));
-                buffer = [];
+              if (rxBuffer.length === 0 && b !== 0x02) continue;
+              rxBuffer.push(b);
+              if (rxBuffer.length >= 56) {
+                if (rxBuffer[55] === 0x03) {
+                  parseAltinoRxPacket(new Uint8Array(rxBuffer));
+                }
+                rxBuffer = [];
               }
             }
           }
         }
-      } catch (e) {}
+      } catch (e) {
+        if (state.hw.connected) {
+          logConsole('⚠️ USB 수신 연결이 종료되었습니다.');
+          disconnectHardware();
+        }
+      }
     }
 
     async function connectWebBluetooth() {
-      if (!('bluetooth' in navigator)) {
-        logMsg('⚠️ 이 브라우저는 Web Bluetooth를 지원하지 않습니다. 크롬/엣지 일반 탭에서 열어주세요.');
+      if (isInsideSandboxIframe()) {
+        showHwGuideModal(
+          '📡 미리보기(iframe)에서는 블루투스 팝업이 차단됩니다',
+          `<p>현재 화면은 에디터 내부 미리보기 창이므로 브라우저 보안 정책상 블루투스 기기 검색창이 열리지 않습니다.</p>
+           <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-3 space-y-1 text-indigo-950 font-medium">
+             <div><b>1단계:</b> 올려두신 <b>깃허브(GitHub Pages) 주소</b>를 크롬·엣지 일반 탭에서 열어주세요.</div>
+             <div><b>2단계:</b> 알티노 라이트 전원을 켜주세요.</div>
+             <div><b>3단계:</b> 상단 <b>[📡 BLE 무선]</b>을 눌러 목록에서 <b>ALTINO</b>를 선택하면 즉시 연결됩니다.</div>
+           </div>`
+        );
+        return;
+      }
+      if (!navigator.bluetooth) {
+        showHwGuideModal(
+          '⚠️ 블루투스 미지원 안내',
+          `<p>현재 브라우저에서 Web Bluetooth를 지원하지 않습니다. <b>Chrome(크롬)</b> 또는 <b>Edge(엣지)</b> 브라우저를 사용해 주세요.</p>`
+        );
         return;
       }
       try {
-        // 교실 25대 환경에서 불필요한 주변 기기를 걸러내고 알티노 계열만 필터링
+        logConsole('📡 주변 알티노(BLE) 장치를 검색하는 중...');
         const device = await navigator.bluetooth.requestDevice({
           filters: [
             { namePrefix: 'ALTINO' },
             { namePrefix: 'Altino' },
-            { namePrefix: 'BT' },
             { namePrefix: 'HMSoft' },
-            { namePrefix: 'MLT' }
+            { namePrefix: 'MLT' },
+            { namePrefix: 'BT' }
           ],
-          optionalServices: [0xFFE0, '0000ffe0-0000-1000-8000-00805f9b34fb', '6e400001-b5a3-f393-e0a9-e50e24dcca9e']
+          optionalServices: [
+            '0000ffe0-0000-1000-8000-00805f9b34fb',
+            '6e400001-b5a3-f393-e0a9-e50e24dcca9e'
+          ]
         });
 
-        state.hw.bleDevice = device;
-        state.hw.reconnectAttempts = 0;
-        device.addEventListener('gattserverdisconnected', handleBleDisconnected);
-        await setupBleGatt(device);
-      } catch (err) {
-        logMsg('ℹ️ 블루투스 기기 선택이 취소되었습니다.');
-      }
-    }
-
-    async function setupBleGatt(device) {
-      const server = await device.gatt.connect();
-      const services = await server.getPrimaryServices();
-      for (const svc of services) {
-        const chars = await svc.getCharacteristics();
-        for (const ch of chars) {
-          if (ch.properties.write || ch.properties.writeWithoutResponse) {
-            state.hw.bleTxChar = ch;
+        const attachBleGatt = async (dev) => {
+          const server = await dev.gatt.connect();
+          const services = await server.getPrimaryServices();
+          let writeChar = null;
+          let notifyChar = null;
+          for (const svc of services) {
+            const chars = await svc.getCharacteristics();
+            for (const c of chars) {
+              if (!writeChar && (c.properties.write || c.properties.writeWithoutResponse)) {
+                writeChar = c;
+              }
+              if (!notifyChar && c.properties.notify) {
+                notifyChar = c;
+              }
+            }
           }
-          if (ch.properties.notify) {
-            state.hw.bleRxChar = ch;
-            await ch.startNotifications();
-            ch.addEventListener('characteristicvaluechanged', (ev) => {
-              parseAltinoRxPacket(new Uint8Array(ev.target.value.buffer));
+          if (!writeChar) throw new Error('UART 송신 특성을 찾을 수 없습니다.');
+          state.hw.bleDevice = dev;
+          state.hw.bleCharacteristic = writeChar;
+          state.hw.connected = true;
+          state.hw.mode = 'ble';
+          state.hw.reconnectAttempts = 0;
+          updateHwUI(true, `📡 BLE 연결됨 (${dev.name || 'ALTINO'})`);
+          logConsole(`✅ 블루투스 연결 성공: ${dev.name || 'ALTINO'}`);
+
+          if (notifyChar) {
+            await notifyChar.startNotifications();
+            let bleBuf = [];
+            notifyChar.addEventListener('characteristicvaluechanged', (ev) => {
+              const arr = new Uint8Array(ev.target.value.buffer);
+              for (const b of arr) {
+                if (bleBuf.length === 0 && b !== 0x02) continue;
+                bleBuf.push(b);
+                if (bleBuf.length >= 56) {
+                  if (bleBuf[55] === 0x03) parseAltinoRxPacket(new Uint8Array(bleBuf));
+                  bleBuf = [];
+                }
+              }
             });
           }
-        }
-      }
-      state.hw.type = 'ble';
-      updateHwUI(true, `📡 BLE 연결됨 (${device.name || 'ALTINO'})`);
-      logMsg(`✅ [${device.name || 'ALTINO'}] 블루투스 무선 연결 성공! 실물 차량과 연동됩니다.`);
-    }
+        };
 
-    async function handleBleDisconnected() {
-      if (state.hw.type !== 'ble' || !state.hw.bleDevice) return;
-      if (state.hw.reconnectAttempts < 3) {
-        state.hw.reconnectAttempts++;
-        updateHwUI(true, `🔄 BLE 재연결 시도 중 (${state.hw.reconnectAttempts}/3)...`);
-        try {
-          await new Promise(r => setTimeout(r, 600));
-          await setupBleGatt(state.hw.bleDevice);
-          return;
-        } catch (e) {}
+        device.addEventListener('gattserverdisconnected', async () => {
+          if (!state.hw.connected) return;
+          if (state.hw.reconnectAttempts < 3) {
+            state.hw.reconnectAttempts++;
+            logConsole(`🔄 블루투스 신호 약함 — 자동 재연결 시도 (${state.hw.reconnectAttempts}/3)...`);
+            try {
+              await new Promise(r => setTimeout(r, 500));
+              await attachBleGatt(device);
+            } catch (e) {}
+          } else {
+            logConsole('⚠️ 블루투스 연결이 끊어졌습니다.');
+            disconnectHardware();
+          }
+        });
+
+        await attachBleGatt(device);
+      } catch (err) {
+        logConsole('⚠️ 블루투스 연결 취소 또는 오류: ' + err.message);
       }
-      state.hw.type = 'sim';
-      updateHwUI(false);
-      logMsg('⚠️ 블루투스 연결이 끊어져 가상 시뮬레이터 모드로 전환되었습니다.');
     }
 
     async function disconnectHardware() {
+      state.hw.connected = false;
+      state.hw.mode = 'sim';
       try {
-        if (state.hw.type === 'serial') {
-          if (state.hw.reader) await state.hw.reader.cancel();
-          if (state.hw.writer) state.hw.writer.releaseLock();
-          if (state.hw.port) await state.hw.port.close();
-        } else if (state.hw.type === 'ble' && state.hw.bleDevice) {
-          const dev = state.hw.bleDevice;
-          state.hw.bleDevice = null;
-          if (dev.gatt.connected) dev.gatt.disconnect();
+        if (state.hw.reader) { await state.hw.reader.cancel(); state.hw.reader.releaseLock(); }
+        if (state.hw.writer) { state.hw.writer.releaseLock(); }
+        if (state.hw.port) { await state.hw.port.close(); }
+        if (state.hw.bleDevice && state.hw.bleDevice.gatt.connected) {
+          state.hw.bleDevice.gatt.disconnect();
         }
       } catch (e) {}
-      state.hw.type = 'sim';
       state.hw.port = null;
       state.hw.writer = null;
-      state.hw.bleTxChar = null;
+      state.hw.reader = null;
+      state.hw.bleDevice = null;
+      state.hw.bleCharacteristic = null;
       updateHwUI(false);
-      logMsg('🔌 하드웨어 연결을 해제했습니다.');
+      logConsole('🔌 하드웨어 연결이 해제되어 가상 시뮬레이터 모드로 전환되었습니다.');
     }
 
-    // 120ms 주기 실시간 패킷 전송 루프
-    setInterval(() => {
-      if (state.hw.type !== 'sim') {
-        sendAltinoPacketNow();
-      }
-    }, 120);
+    function buildAltinoTxPacket() {
+      const tx = new Uint8Array(28);
+      tx[0] = 0x02; // STX
+      tx[1] = 0x1C; // Length (28 bytes)
+      tx[3] = 0x01; // Command mode
 
-    // =========================================================================
-    // 5. 블록 조립 작업공간 관리 & 렌더링
-    // =========================================================================
-    function uid() {
-      return 'blk_' + Math.random().toString(36).slice(2, 9);
-    }
+      // 조향 제어 (tx[4]: 모드, tx[5]: 조향값 -127 ~ 127)
+      tx[4] = 0x01;
+      const steerVal = Math.max(-127, Math.min(127, Math.round((state.car.steer / 25) * 127)));
+      tx[5] = steerVal & 0xFF;
 
-    function createBlockInstance(type, overrideParams = {}) {
-      const def = PALETTE_BLOCKS.find(b => b.type === type);
-      if (!def) return null;
-      return {
-        id: uid(),
-        type: def.type,
-        cat: def.cat,
-        isHat: !!def.isHat,
-        isContainer: !!def.isContainer,
-        params: { ...def.defaults, ...overrideParams },
-        children: def.isContainer ? [] : undefined
-      };
-    }
+      // 우측·좌측 모터 속도 (-1000 ~ 1000)
+      const rSpeed = Math.max(-1000, Math.min(1000, Math.round(state.car.rightSpeed)));
+      const lSpeed = Math.max(-1000, Math.min(1000, Math.round(state.car.leftSpeed)));
+      tx[6] = (rSpeed >> 8) & 0xFF;
+      tx[7] = rSpeed & 0xFF;
+      tx[8] = (lSpeed >> 8) & 0xFF;
+      tx[9] = lSpeed & 0xFF;
 
-    function createDefaultStartBlocks() {
-      return [createBlockInstance('when_start')];
-    }
-
-    function selectCategory(cat) {
-      state.selectedCategory = cat;
-      const colorMap = {
-        drive: 'bg-emerald-600 text-white',
-        led: 'bg-amber-500 text-slate-950',
-        sound: 'bg-pink-600 text-white',
-        flow: 'bg-indigo-600 text-white',
-        var: 'bg-sky-600 text-white',
-        ai: 'bg-violet-600 text-white'
-      };
-      document.querySelectorAll('.cat-tab-btn').forEach(btn => {
-        const c = btn.dataset.cat;
-        btn.className = `cat-tab-btn py-1.5 px-2 rounded-xl text-xs font-extrabold transition ${
-          c === cat ? colorMap[c] + ' shadow-sm' : 'text-slate-700 bg-white hover:bg-slate-50'
-        }`;
-      });
-      renderPalette();
-    }
-
-    function renderPalette() {
-      const container = document.getElementById('blockPaletteList');
-      container.innerHTML = '';
-      const filtered = PALETTE_BLOCKS.filter(b => b.cat === state.selectedCategory);
-
-      filtered.forEach(b => {
-        const el = document.createElement('div');
-        const hatClass = b.type === 'when_start' ? 'hat-block' : (b.type === 'when_key' ? 'hat-block-key' : `cat-${b.cat}`);
-        el.className = `code-block ${hatClass} cursor-pointer flex items-center justify-between gap-2`;
-        el.draggable = true;
-        el.innerHTML = `
-          <span class="text-xs sm:text-[13px] leading-snug">${b.label}</span>
-          <span class="text-[11px] bg-white/25 px-2 py-0.5 rounded-full shrink-0">+ 추가</span>
-        `;
-        el.onclick = () => addBlockToWorkspace(b.type);
-        el.ondragstart = (e) => {
-          e.dataTransfer.setData('text/plain', JSON.stringify({ source: 'palette', type: b.type }));
-        };
-        container.appendChild(el);
-      });
-    }
-
-    function addBlockToWorkspace(type) {
-      const inst = createBlockInstance(type);
-      if (!inst) return;
-      state.workspaceBlocks.push(inst);
-      renderWorkspace();
-      logMsg(`➕ [${PALETTE_BLOCKS.find(b => b.type === type)?.label}] 블록을 추가했습니다.`);
-    }
-
-    function renderBlockInputsHTML(blk) {
-      const p = blk.params || {};
-      const inp = (key, width = '52px') =>
-        `<input type="text" value="${p[key] ?? ''}" style="width:${width}" class="blk-input" onpointerdown="event.stopPropagation()" onchange="updateBlockParam('${blk.id}','${key}',this.value)" />`;
-      const txt = (key) =>
-        `<input type="text" value="${p[key] ?? ''}" class="blk-text" onpointerdown="event.stopPropagation()" onchange="updateBlockParam('${blk.id}','${key}',this.value)" />`;
-      const sel = (key, opts) =>
-        `<select class="blk-select" onpointerdown="event.stopPropagation()" onchange="updateBlockParam('${blk.id}','${key}',this.value)">${opts
-          .map(o => `<option value="${o}" ${String(p[key]) === String(o) ? 'selected' : ''}>${o}</option>`)
-          .join('')}</select>`;
-
-      switch (blk.type) {
-        case 'when_start': return `🚩 시작하기 버튼을 클릭했을 때`;
-        case 'when_key': return `⌨️ ${sel('key', ['스페이스', '위쪽 화살표', '아래쪽 화살표', '왼쪽 화살표', '오른쪽 화살표'])} 키를 눌렀을 때`;
-        case 'move_forward': return `앞으로 속도 ${inp('speed')} 로 ${inp('val')} ${sel('unit', ['칸', '초', 'cm'])} 이동`;
-        case 'move_backward': return `뒤로 속도 ${inp('speed')} 로 ${inp('val')} ${sel('unit', ['칸', '초', 'cm'])} 이동`;
-        case 'turn_angle': return `${sel('dir', ['오른쪽', '왼쪽'])} 으로 ${inp('deg')} 도 회전하기`;
-        case 'steer_move': return `${sel('steer', ['좌회전', '직진', '우회전'])} 조향, 속도 ${inp('speed')} 로 ${inp('sec')} 초 주행`;
-        case 'motor_dual': return `왼쪽 바퀴 ${inp('left')} · 오른쪽 바퀴 ${inp('right')} 속도 설정`;
-        case 'stop_car': return `🛑 자동차 즉시 정지하기`;
-        case 'circle_drive': return `${sel('dir', ['오른쪽', '왼쪽'])} 원 그리기 주행 (${inp('sec')} 초)`;
-        case 'avoid_step': return `🛡️ 전방 장애물 자동 회피 기동`;
-        case 'align_north': return `🧭 차량 방향 북쪽(0°) 정렬`;
-
-        case 'led_head': return `💡 전조등 ${sel('state', ['켜기', '끄기'])}`;
-        case 'led_brake': return `🚨 브레이크등 ${sel('state', ['켜기', '끄기'])}`;
-        case 'led_signal': return `↔️ ${sel('side', ['좌측 깜빡이', '우측 깜빡이', '양쪽 비상등'])} ${sel('state', ['켜기', '끄기'])}`;
-        case 'led_hazard': return `⚠️ 비상등 ${inp('times', '42px')} 번 깜빡이기`;
-        case 'led_all_off': return `🌑 모든 차량 LED 끄기`;
-        case 'dot_preset': return `🟥 8×8 도트 ${sel('shape', ['하트', '웃음', '화살표위', '정지X', '별'])} 모양 출력`;
-        case 'dot_char': return `🔠 8×8 도트 문자 ${sel('ch', ['A', 'B', '1', '2', '3', 'O', 'X'])} 표시`;
-        case 'dot_pixel': return `📍 8×8 도트 (${inp('x', '36px')}, ${inp('y', '36px')}) ${sel('on', ['켜기', '끄기'])}`;
-        case 'dot_clear': return `🧹 8×8 도트 화면 지우기`;
-
-        case 'play_note': return `🎵 계이름 ${sel('note', Object.keys(NOTE_FREQS))} ${inp('sec', '44px')} 초 연주`;
-        case 'play_melody': return `🎶 멜로디 ${sel('song', ['학교종', '작은별', '생일축하'])} 연주하기`;
-        case 'horn_beep': return `📯 자동차 경적 ${inp('times', '40px')} 번 울리기`;
-        case 'siren_sound': return `🚓 사이렌 소리 ${inp('sec', '44px')} 초 울리기`;
-        case 'buzzer_off': return `🔇 부저 소리 끄기`;
-
-        case 'wait_sec': return `⏱️ ${inp('sec', '46px')} 초 기다리기`;
-        case 'wait_until_sensor': return `⏳ ${sel('sensor', ['전방 IR', '좌측 IR', '우측 IR', '조도 CdS'])} ${sel('op', ['>', '<', '>=', '<='])} ${inp('val', '52px')} 까지 대기`;
-        case 'repeat_n': return `🔁 ${inp('count', '46px')} 번 반복하기`;
-        case 'repeat_until_goal': return `🏁 목표 지점 도착까지 계속 반복하기`;
-        case 'if_sensor': return `❓ 만약 ${sel('sensor', ['전방 IR', '좌측 IR', '우측 IR', '조도 CdS'])} ${sel('op', ['>', '<', '>=', '<='])} ${inp('val', '52px')} 이라면`;
-        case 'if_var': return `❓ 만약 변수 ${sel('varName', ['점수', '속도', '횟수'])} ${sel('op', ['==', '>=', '<=', '>', '<'])} ${inp('val', '52px')} 이라면`;
-        case 'break_loop': return `⤴️ 현재 반복 즉시 빠져나가기`;
-
-        case 'var_set': return `🔢 변수 ${sel('varName', ['점수', '속도', '횟수'])} 를 ${inp('val', '56px')} (으)로 정하기`;
-        case 'var_change': return `➕ 변수 ${sel('varName', ['점수', '속도', '횟수'])} 에 ${inp('delta', '52px')} 만큼 더하기`;
-        case 'var_random': return `🎲 변수 ${sel('varName', ['점수', '속도', '횟수'])} 에 ${inp('min', '48px')}~${inp('max', '48px')} 난수 저장`;
-        case 'var_sensor_store': return `📥 변수 ${sel('varName', ['점수', '속도', '횟수'])} 에 ${sel('sensor', ['전방 IR', '좌측 IR', '우측 IR', '조도 CdS'])} 값 저장`;
-        case 'drive_by_var': return `🚀 변수 ${sel('varName', ['속도', '점수', '횟수'])} 속도로 ${inp('sec', '44px')} 초 전진`;
-        case 'log_var': return `📋 변수 ${sel('varName', ['점수', '속도', '횟수'])} 값 콘솔 출력`;
-        case 'reset_all_vars': return `🔄 모든 변수 0으로 초기화`;
-
-        case 'ai_speak_wait': return `🗣️ AI 음성 ${txt('text')} 속도 ${sel('rate', ['0.8', '1.0', '1.2', '1.4'])} (끝까지 대기)`;
-        case 'ai_speak_async': return `⚡ AI 음성 ${txt('text')} 속도 ${sel('rate', ['0.8', '1.0', '1.2', '1.4'])} (동시 실행)`;
-        case 'ai_speak_sensor': return `📊 ${sel('target', ['전방 거리 센서', '조도 센서', '점수 변수'])} 현재 값 음성 안내`;
-        case 'ai_stop_speech': return `🔇 AI 음성 말하기 즉시 중지`;
-        case 'if_ai_color': return `📷 만약 카메라에 ${sel('color', ['빨강', '초록', '노랑', '파랑'])} 색상이 보이면`;
-        case 'wait_ai_color': return `📷 카메라에 ${sel('color', ['빨강', '초록', '노랑', '파랑'])} 색상이 보일 때까지 대기`;
-        case 'ai_auto_traffic': return `🚦 AI 신호등 색상 자동 판단 주행 (빨강 정지/초록 출발)`;
-        default: return blk.type;
-      }
-    }
-
-    function findBlockById(list, id) {
-      for (const b of list) {
-        if (b.id === id) return b;
-        if (b.children) {
-          const found = findBlockById(b.children, id);
-          if (found) return found;
+      // 8x8 도트 매트릭스 (tx[12]=모드, tx[13..20]=8행 비트)
+      tx[12] = 0x01;
+      for (let r = 0; r < 8; r++) {
+        let rowByte = 0;
+        for (let c = 0; c < 8; c++) {
+          if (state.car.dotMatrix[r * 8 + c]) rowByte |= (1 << (7 - c));
         }
-      }
-      return null;
-    }
-
-    function updateBlockParam(id, key, val) {
-      const blk = findBlockById(state.workspaceBlocks, id);
-      if (!blk) return;
-      const numVal = Number(val);
-      blk.params[key] = (!isNaN(numVal) && val.trim() !== '' && key !== 'text' && key !== 'rate') ? numVal : val;
-    }
-
-    function deleteBlockById(list, id) {
-      const idx = list.findIndex(b => b.id === id);
-      if (idx !== -1) {
-        list.splice(idx, 1);
-        return true;
-      }
-      for (const b of list) {
-        if (b.children && deleteBlockById(b.children, id)) return true;
-      }
-      return false;
-    }
-
-    function removeBlock(id) {
-      deleteBlockById(state.workspaceBlocks, id);
-      renderWorkspace();
-    }
-
-    function renderWorkspace() {
-      const canvas = document.getElementById('workspaceCanvas');
-      canvas.innerHTML = '';
-
-      if (state.workspaceBlocks.length === 0) {
-        canvas.innerHTML = `
-          <div class="h-full flex flex-col items-center justify-center text-center text-slate-400 p-6 border-2 border-dashed border-slate-300 rounded-2xl">
-            <div class="text-4xl mb-2">🧩</div>
-            <div class="font-black text-slate-600 text-sm">작업공간이 비어 있습니다</div>
-            <p class="text-xs mt-1">왼쪽 블록 꾸러미에서 블록을 클릭하거나 여기로 드래그하세요.</p>
-          </div>
-        `;
-        return;
+        tx[13 + r] = rowByte;
       }
 
-      renderBlockListDOM(state.workspaceBlocks, canvas);
+      // 부저 음계 (tx[21])
+      tx[21] = state.car.buzzer & 0xFF;
+
+      // LED 제어 (tx[22]=모드, tx[23]=비트마스크)
+      tx[22] = 0x01;
+      let ledBits = 0;
+      if (state.car.ledHead) ledBits |= 0x03;  // 전방 전조등 좌/우
+      if (state.car.ledBrake) ledBits |= 0x0C; // 후방 브레이크등 좌/우
+      if (state.car.ledLeft) ledBits |= 0x10;  // 좌측 방향지시등
+      if (state.car.ledRight) ledBits |= 0x20; // 우측 방향지시등
+      tx[23] = ledBits;
+
+      // 체크섬 (tx[1] ~ tx[26] 합산 하위 8비트)
+      let sum = 0;
+      for (let i = 1; i <= 26; i++) sum += tx[i];
+      tx[2] = sum & 0xFF;
+      tx[27] = 0x03; // ETX
+      return tx;
     }
 
-    function renderBlockListDOM(list, containerEl) {
-      list.forEach((blk, idx) => {
-        const el = document.createElement('div');
-        el.id = 'dom_' + blk.id;
-        const hatClass = blk.type === 'when_start' ? 'hat-block' : (blk.type === 'when_key' ? 'hat-block-key' : `cat-${blk.cat}`);
-        el.className = `code-block ${hatClass} cursor-grab active:cursor-grabbing`;
-
-        const topRow = document.createElement('div');
-        topRow.className = 'flex flex-wrap items-center justify-between gap-2';
-
-        const leftPart = document.createElement('div');
-        leftPart.className = 'flex flex-wrap items-center gap-1';
-        leftPart.innerHTML = `<span class="opacity-70 mr-1">${blk.isHat ? '▶' : '⋮⋮'}</span>${renderBlockInputsHTML(blk)}`;
-
-        const rightBtns = document.createElement('div');
-        rightBtns.className = 'flex items-center gap-1 ml-auto';
-
-        if (blk.type === 'when_start') {
-          const runNowBtn = document.createElement('button');
-          runNowBtn.className = 'px-2.5 py-0.5 rounded-full bg-white text-emerald-800 hover:bg-emerald-50 text-xs font-extrabold shadow-sm';
-          runNowBtn.textContent = '▶ 실행';
-          runNowBtn.onpointerdown = (e) => e.stopPropagation();
-          runNowBtn.onclick = () => runWorkspaceCode(null);
-          rightBtns.appendChild(runNowBtn);
-        }
-
-        if (blk.type === 'ai_speak_wait' || blk.type === 'ai_speak_async') {
-          const previewBtn = document.createElement('button');
-          previewBtn.className = 'px-2 py-0.5 rounded-full bg-white/25 hover:bg-white/40 text-xs font-extrabold';
-          previewBtn.textContent = '🔊듣기';
-          previewBtn.onpointerdown = (e) => e.stopPropagation();
-          previewBtn.onclick = () => speakKoreanTTS(blk.params.text, blk.params.rate, false);
-          rightBtns.appendChild(previewBtn);
-        }
-
-        // 순서 위로/아래로 이동 버튼
-        if (idx > 0) {
-          const upBtn = document.createElement('button');
-          upBtn.className = 'w-6 h-6 rounded-full bg-black/20 hover:bg-black/35 text-xs flex items-center justify-center';
-          upBtn.textContent = '▲';
-          upBtn.onpointerdown = (e) => e.stopPropagation();
-          upBtn.onclick = () => {
-            [list[idx - 1], list[idx]] = [list[idx], list[idx - 1]];
-            renderWorkspace();
-          };
-          rightBtns.appendChild(upBtn);
-        }
-
-        const delBtn = document.createElement('button');
-        delBtn.className = 'w-6 h-6 rounded-full bg-rose-500/80 hover:bg-rose-500 text-xs flex items-center justify-center';
-        delBtn.textContent = '✕';
-        delBtn.onpointerdown = (e) => e.stopPropagation();
-        delBtn.onclick = () => removeBlock(blk.id);
-        rightBtns.appendChild(delBtn);
-
-        topRow.appendChild(leftPart);
-        topRow.appendChild(rightBtns);
-        el.appendChild(topRow);
-
-        // C-블록 내부 컨테이너 렌더링
-        if (blk.isContainer) {
-          const innerBox = document.createElement('div');
-          innerBox.className = 'c-block-inner space-y-2';
-          if (!blk.children || blk.children.length === 0) {
-            innerBox.innerHTML = `<div class="text-[11px] text-white/75 text-center py-1">여기로 블록을 드래그하거나 [+ 넣기] 클릭</div>`;
-          } else {
-            renderBlockListDOM(blk.children, innerBox);
-          }
-
-          // 현재 선택된 팔레트 첫 블록을 C-블록 안에 바로 넣는 편의 버튼
-          const quickInsert = document.createElement('button');
-          quickInsert.className = 'mt-1.5 w-full py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-bold text-white/90';
-          quickInsert.textContent = '+ 선택된 카테고리의 대표 블록 안에 넣기';
-          quickInsert.onpointerdown = (e) => e.stopPropagation();
-          quickInsert.onclick = () => {
-            const firstDef = PALETTE_BLOCKS.find(p => p.cat === state.selectedCategory && !p.isHat);
-            if (firstDef) {
-              blk.children.push(createBlockInstance(firstDef.type));
-              renderWorkspace();
-            }
-          };
-          innerBox.appendChild(quickInsert);
-
-          innerBox.ondragover = (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-          };
-          innerBox.ondrop = (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            try {
-              const payload = JSON.parse(e.dataTransfer.getData('text/plain'));
-              if (payload.source === 'palette') {
-                const inst = createBlockInstance(payload.type);
-                if (inst && !inst.isHat) {
-                  blk.children.push(inst);
-                  renderWorkspace();
-                }
-              }
-            } catch (err) {}
-          };
-
-          el.appendChild(innerBox);
-        }
-
-        containerEl.appendChild(el);
-      });
+    function parseAltinoRxPacket(rx) {
+      // 56바이트 수신 패킷에서 IR1~6 및 CdS 센서 값 추출
+      state.sensors.ir1 = (rx[7] << 8) | rx[8];
+      state.sensors.ir2 = (rx[9] << 8) | rx[10];
+      state.sensors.ir3 = (rx[11] << 8) | rx[12];
+      state.sensors.ir4 = (rx[13] << 8) | rx[14];
+      state.sensors.ir5 = (rx[15] << 8) | rx[16];
+      state.sensors.ir6 = (rx[17] << 8) | rx[18];
+      state.sensors.cds = (rx[19] << 8) | rx[20];
+      const rxHexEl = document.getElementById('rxPacketHex');
+      if (rxHexEl) {
+        rxHexEl.textContent = Array.from(rx.slice(0, 24)).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ') + ' ... 03';
+      }
     }
 
-    // 작업공간 전체 드래그 드롭 수신
-    const wsCanvas = document.getElementById('workspaceCanvas');
-    wsCanvas.ondragover = (e) => e.preventDefault();
-    wsCanvas.ondrop = (e) => {
-      e.preventDefault();
+    async function sendAltinoPacketNow() {
+      const tx = buildAltinoTxPacket();
+      const txHexEl = document.getElementById('txPacketHex');
+      if (txHexEl) {
+        txHexEl.textContent = Array.from(tx).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+      }
+      if (!state.hw.connected || state.hw.isSending) return;
+      state.hw.isSending = true;
       try {
-        const payload = JSON.parse(e.dataTransfer.getData('text/plain'));
-        if (payload.source === 'palette') {
-          addBlockToWorkspace(payload.type);
-        }
-      } catch (err) {}
-    };
-
-    function clearWorkspace() {
-      state.workspaceBlocks = createDefaultStartBlocks();
-      renderWorkspace();
-      logMsg('🧹 작업공간을 초기화하고 [🚩 시작하기 버튼을 클릭했을 때] 기본 블록을 배치했습니다.');
-    }
-
-    function loadPreset(name) {
-      if (name === 'square') {
-        const rep = createBlockInstance('repeat_n', { count: 4 });
-        rep.children = [
-          createBlockInstance('move_forward', { speed: 350, val: 2, unit: '칸' }),
-          createBlockInstance('turn_angle', { dir: '오른쪽', deg: 90 })
-        ];
-        state.workspaceBlocks = [
-          createBlockInstance('when_start'),
-          createBlockInstance('led_head', { state: '켜기' }),
-          rep,
-          createBlockInstance('led_head', { state: '끄기' })
-        ];
-      } else if (name === 'avoid') {
-        const rep = createBlockInstance('repeat_n', { count: 10 });
-        const ifObs = createBlockInstance('if_sensor', { sensor: '전방 IR', op: '>', val: 110 });
-        ifObs.children = [
-          createBlockInstance('ai_speak_async', { text: '장애물 발견! 회피합니다.', rate: '1.2' }),
-          createBlockInstance('move_backward', { speed: 300, val: 1, unit: '칸' }),
-          createBlockInstance('turn_angle', { dir: '오른쪽', deg: 90 })
-        ];
-        rep.children = [
-          ifObs,
-          createBlockInstance('move_forward', { speed: 320, val: 1, unit: '칸' })
-        ];
-        state.workspaceBlocks = [createBlockInstance('when_start'), rep];
-        changeMission('3');
-      } else if (name === 'patrol') {
-        state.workspaceBlocks = [
-          createBlockInstance('when_start'),
-          createBlockInstance('ai_speak_wait', { text: '스마트 알티노 순찰을 시작합니다.', rate: '1.0' }),
-          createBlockInstance('dot_preset', { shape: '하트' }),
-          createBlockInstance('led_hazard', { times: 3 }),
-          createBlockInstance('move_forward', { speed: 380, val: 3, unit: '칸' })
-        ];
-      }
-      renderWorkspace();
-      logMsg('⚡ 예제 블록 코드를 불러왔습니다. [▶ 코드 실행하기]를 눌러보세요!');
-    }
-
-    // =========================================================================
-    // 6. 블록 실행 인터프리터 (0.00초 즉시 실행 & 실물/가상 동시 제어)
-    // =========================================================================
-    function logMsg(msg) {
-      const el = document.getElementById('consoleLog');
-      if (el) el.textContent = msg;
-    }
-
-    function updateVarMonitor() {
-      const el = document.getElementById('varMonitorBadge');
-      if (!el) return;
-      el.textContent = `점수:${state.variables['점수']} | 속도:${state.variables['속도']} | 횟수:${state.variables['횟수']}`;
-    }
-
-    function sleepInterruptible(ms) {
-      return new Promise((resolve) => {
-        const start = performance.now();
-        function tick() {
-          if (state.stopRequested || performance.now() - start >= ms) {
-            resolve();
+        if (state.hw.mode === 'serial' && state.hw.writer) {
+          await state.hw.writer.write(tx);
+        } else if (state.hw.mode === 'ble' && state.hw.bleCharacteristic) {
+          if (state.hw.bleCharacteristic.writeValueWithoutResponse) {
+            await state.hw.bleCharacteristic.writeValueWithoutResponse(tx);
           } else {
-            requestAnimationFrame(tick);
+            await state.hw.bleCharacteristic.writeValue(tx);
           }
         }
-        requestAnimationFrame(tick);
-      });
-    }
-
-    function getSensorByName(name) {
-      if (name === '전방 IR') return state.sensors.ir2;
-      if (name === '좌측 IR') return state.sensors.ir4;
-      if (name === '우측 IR') return state.sensors.ir5;
-      if (name === '조도 CdS') return state.sensors.cds;
-      return 0;
-    }
-
-    function checkCondition(lhs, op, rhs) {
-      switch (op) {
-        case '>': return lhs > rhs;
-        case '<': return lhs < rhs;
-        case '>=': return lhs >= rhs;
-        case '<=': return lhs <= rhs;
-        case '==': return lhs == rhs;
-        default: return false;
-      }
-    }
-
-    async function runWorkspaceCode(triggerKey = null) {
-      if (state.isRunning) return;
-      if (state.workspaceBlocks.length === 0) {
-        logMsg('⚠️ 실행할 블록이 없습니다. 왼쪽에서 블록을 추가해 주세요!');
-        return;
-      }
-
-      // 시작 모자 블록(when_start / when_key) 기준으로 실행 구간 분리
-      const hasAnyHat = state.workspaceBlocks.some(b => b.isHat);
-      let blocksToExecute = [];
-
-      if (!hasAnyHat) {
-        if (triggerKey) return;
-        blocksToExecute = state.workspaceBlocks;
-      } else {
-        let capturing = false;
-        for (const b of state.workspaceBlocks) {
-          if (b.type === 'when_start') {
-            capturing = (triggerKey === null);
-          } else if (b.type === 'when_key') {
-            capturing = (triggerKey !== null && b.params.key === triggerKey);
-          } else if (capturing) {
-            blocksToExecute.push(b);
-          }
-        }
-      }
-
-      if (blocksToExecute.length === 0) {
-        if (!triggerKey) {
-          logMsg('⚠️ [🚩 시작하기 버튼을 클릭했을 때] 블록 아래에 실행할 블록을 연결해 주세요!');
-        }
-        return;
-      }
-
-      state.isRunning = true;
-      state.stopRequested = false;
-      logMsg(state.hw.type !== 'sim'
-        ? '▶️ 실물 알티노와 가상 주행장에 동시에 블록 코드를 실행합니다!'
-        : '▶️ 가상 주행장에서 블록 코드를 실행합니다!');
-      try {
-        await runBlockList(blocksToExecute);
-        if (!state.stopRequested) {
-          logMsg('✅ 모든 블록 실행을 완료했습니다!');
-        }
+      } catch (e) {
+        // 교실 환경 일시 패킷 지연 무시
       } finally {
-        state.car.leftSpeed = 0;
-        state.car.rightSpeed = 0;
-        sendAltinoPacketNow();
-        state.isRunning = false;
-        document.querySelectorAll('.running-block').forEach(el => el.classList.remove('running-block'));
+        state.hw.isSending = false;
       }
-    }
-
-    function stopWorkspaceCode() {
-      state.stopRequested = true;
-      state.car.leftSpeed = 0;
-      state.car.rightSpeed = 0;
-      state.car.steering = 0;
-      state.car.buzzer = 0;
-      stopKoreanTTS();
-      sendAltinoPacketNow();
-      logMsg('🛑 코드 실행과 차량 모터를 즉시 정지했습니다.');
-    }
-
-    async function runBlockList(list) {
-      for (const blk of list) {
-        if (state.stopRequested) return 'BREAK';
-        const domEl = document.getElementById('dom_' + blk.id);
-        if (domEl) domEl.classList.add('running-block');
-
-        const res = await executeSingleBlock(blk);
-
-        if (domEl) domEl.classList.remove('running-block');
-        if (res === 'BREAK') return 'BREAK';
-      }
-      return 'OK';
-    }
-
-    async function executeSingleBlock(blk) {
-      if (state.stopRequested) return;
-      const p = blk.params || {};
-
-      switch (blk.type) {
-        case 'when_start':
-        case 'when_key': {
-          break;
-        }
-        case 'move_forward': {
-          const spd = Math.max(100, Math.min(1000, Number(p.speed) || 350));
-          const val = Math.max(0.1, Number(p.val) || 1);
-          const ms = p.unit === '초' ? val * 1000 : (p.unit === 'cm' ? (val / 25) * 1000 : val * 680);
-          state.car.steering = 0;
-          state.car.leftSpeed = spd;
-          state.car.rightSpeed = spd;
-          sendAltinoPacketNow();
-          await sleepInterruptible(ms);
-          state.car.leftSpeed = 0;
-          state.car.rightSpeed = 0;
-          sendAltinoPacketNow();
-          break;
-        }
-        case 'move_backward': {
-          const spd = Math.max(100, Math.min(1000, Number(p.speed) || 320));
-          const val = Math.max(0.1, Number(p.val) || 1);
-          const ms = p.unit === '초' ? val * 1000 : (p.unit === 'cm' ? (val / 25) * 1000 : val * 680);
-          state.car.steering = 0;
-          state.car.leftSpeed = -spd;
-          state.car.rightSpeed = -spd;
-          sendAltinoPacketNow();
-          await sleepInterruptible(ms);
-          state.car.leftSpeed = 0;
-          state.car.rightSpeed = 0;
-          sendAltinoPacketNow();
-          break;
-        }
-        case 'turn_angle': {
-          const deg = Math.max(1, Number(p.deg) || 90);
-          const isRight = p.dir === '오른쪽';
-          const turnMs = (deg / 90) * 520;
-          state.car.steering = isRight ? 18 : -18;
-          state.car.leftSpeed = isRight ? 360 : -360;
-          state.car.rightSpeed = isRight ? -360 : 360;
-          sendAltinoPacketNow();
-          await sleepInterruptible(turnMs);
-          state.car.leftSpeed = 0;
-          state.car.rightSpeed = 0;
-          state.car.steering = 0;
-          sendAltinoPacketNow();
-          break;
-        }
-        case 'steer_move': {
-          const steerMap = { '좌회전': -16, '직진': 0, '우회전': 16 };
-          state.car.steering = steerMap[p.steer] ?? 0;
-          state.car.leftSpeed = Number(p.speed) || 340;
-          state.car.rightSpeed = Number(p.speed) || 340;
-          sendAltinoPacketNow();
-          await sleepInterruptible((Number(p.sec) || 1) * 1000);
-          state.car.leftSpeed = 0;
-          state.car.rightSpeed = 0;
-          state.car.steering = 0;
-          sendAltinoPacketNow();
-          break;
-        }
-        case 'motor_dual': {
-          state.car.leftSpeed = Number(p.left) || 0;
-          state.car.rightSpeed = Number(p.right) || 0;
-          sendAltinoPacketNow();
-          break;
-        }
-        case 'stop_car': {
-          state.car.leftSpeed = 0;
-          state.car.rightSpeed = 0;
-          state.car.steering = 0;
-          sendAltinoPacketNow();
-          break;
-        }
-        case 'circle_drive': {
-          const isRight = p.dir === '오른쪽';
-          state.car.steering = isRight ? 15 : -15;
-          state.car.leftSpeed = isRight ? 420 : 220;
-          state.car.rightSpeed = isRight ? 220 : 420;
-          sendAltinoPacketNow();
-          await sleepInterruptible((Number(p.sec) || 2.5) * 1000);
-          state.car.leftSpeed = 0;
-          state.car.rightSpeed = 0;
-          state.car.steering = 0;
-          sendAltinoPacketNow();
-          break;
-        }
-        case 'avoid_step': {
-          state.car.leftSpeed = -300;
-          state.car.rightSpeed = -300;
-          sendAltinoPacketNow();
-          await sleepInterruptible(450);
-          state.car.leftSpeed = 360;
-          state.car.rightSpeed = -360;
-          sendAltinoPacketNow();
-          await sleepInterruptible(520);
-          state.car.leftSpeed = 0;
-          state.car.rightSpeed = 0;
-          sendAltinoPacketNow();
-          break;
-        }
-        case 'align_north': {
-          state.car.angle = -90;
-          break;
-        }
-
-        // LED & 도트
-        case 'led_head': {
-          state.car.headlight = p.state === '켜기';
-          sendAltinoPacketNow();
-          break;
-        }
-        case 'led_brake': {
-          state.car.brakelight = p.state === '켜기';
-          sendAltinoPacketNow();
-          break;
-        }
-        case 'led_signal': {
-          const on = p.state === '켜기';
-          if (p.side === '좌측 깜빡이') state.car.leftSignal = on;
-          else if (p.side === '우측 깜빡이') state.car.rightSignal = on;
-          else { state.car.leftSignal = on; state.car.rightSignal = on; }
-          sendAltinoPacketNow();
-          break;
-        }
-        case 'led_hazard': {
-          const times = Math.max(1, Number(p.times) || 3);
-          for (let i = 0; i < times && !state.stopRequested; i++) {
-            state.car.leftSignal = true;
-            state.car.rightSignal = true;
-            sendAltinoPacketNow();
-            await sleepInterruptible(250);
-            state.car.leftSignal = false;
-            state.car.rightSignal = false;
-            sendAltinoPacketNow();
-            await sleepInterruptible(250);
-          }
-          break;
-        }
-        case 'led_all_off': {
-          state.car.headlight = false;
-          state.car.brakelight = false;
-          state.car.leftSignal = false;
-          state.car.rightSignal = false;
-          sendAltinoPacketNow();
-          break;
-        }
-        case 'dot_preset': {
-          state.car.dotMatrix = [...(DOT_SHAPES[p.shape] || Array(8).fill(0))];
-          sendAltinoPacketNow();
-          break;
-        }
-        case 'dot_char': {
-          state.car.dotMatrix = [...(DOT_CHARS[p.ch] || Array(8).fill(0))];
-          sendAltinoPacketNow();
-          break;
-        }
-        case 'dot_pixel': {
-          const x = Math.max(0, Math.min(7, (Number(p.x) || 1) - 1));
-          const y = Math.max(0, Math.min(7, (Number(p.y) || 1) - 1));
-          const mask = 1 << (7 - x);
-          if (p.on === '켜기') state.car.dotMatrix[y] |= mask;
-          else state.car.dotMatrix[y] &= ~mask;
-          sendAltinoPacketNow();
-          break;
-        }
-        case 'dot_clear': {
-          state.car.dotMatrix = Array(8).fill(0);
-          sendAltinoPacketNow();
-          break;
-        }
-
-        // 소리 & 부저
-        case 'play_note': {
-          const freq = NOTE_FREQS[p.note] || 261.63;
-          const bByte = NOTE_BYTES[p.note] || 37;
-          const sec = Math.max(0.1, Number(p.sec) || 0.4);
-          playTone(freq, sec);
-          sendBuzzerByte(bByte, sec * 1000);
-          await sleepInterruptible(sec * 1000);
-          break;
-        }
-        case 'play_melody': {
-          const songs = {
-            '학교종': ['솔(G4)', '솔(G4)', '라(A4)', '라(A4)', '솔(G4)', '솔(G4)', '미(E4)'],
-            '작은별': ['도(C4)', '도(C4)', '솔(G4)', '솔(G4)', '라(A4)', '라(A4)', '솔(G4)'],
-            '생일축하': ['도(C4)', '도(C4)', '레(D4)', '도(C4)', '파(F4)', '미(E4)']
-          };
-          const seq = songs[p.song] || songs['학교종'];
-          for (const n of seq) {
-            if (state.stopRequested) break;
-            playTone(NOTE_FREQS[n], 0.28);
-            sendBuzzerByte(NOTE_BYTES[n], 260);
-            await sleepInterruptible(320);
-          }
-          break;
-        }
-        case 'horn_beep': {
-          const t = Math.max(1, Number(p.times) || 2);
-          for (let i = 0; i < t && !state.stopRequested; i++) {
-            playTone(340, 0.18);
-            sendBuzzerByte(42, 180);
-            await sleepInterruptible(260);
-          }
-          break;
-        }
-        case 'siren_sound': {
-          const endAt = performance.now() + (Number(p.sec) || 1.5) * 1000;
-          let high = true;
-          while (performance.now() < endAt && !state.stopRequested) {
-            playTone(high ? 660 : 490, 0.25);
-            sendBuzzerByte(high ? 52 : 48, 240);
-            high = !high;
-            await sleepInterruptible(260);
-          }
-          break;
-        }
-        case 'buzzer_off': {
-          state.car.buzzer = 0;
-          sendAltinoPacketNow();
-          break;
-        }
-
-        // 흐름 & 조건
-        case 'wait_sec': {
-          await sleepInterruptible((Number(p.sec) || 1) * 1000);
-          break;
-        }
-        case 'wait_until_sensor': {
-          while (!state.stopRequested) {
-            const cur = getSensorByName(p.sensor);
-            if (checkCondition(cur, p.op, Number(p.val))) break;
-            await sleepInterruptible(60);
-          }
-          break;
-        }
-        case 'repeat_n': {
-          const cnt = Math.max(1, Math.min(200, Number(p.count) || 1));
-          for (let i = 0; i < cnt && !state.stopRequested; i++) {
-            const r = await runBlockList(blk.children || []);
-            if (r === 'BREAK') break;
-          }
-          break;
-        }
-        case 'repeat_until_goal': {
-          let guard = 0;
-          while (!state.stopRequested && !state.missionCleared && guard < 150) {
-            guard++;
-            const r = await runBlockList(blk.children || []);
-            if (r === 'BREAK') break;
-            await sleepInterruptible(40);
-          }
-          break;
-        }
-        case 'if_sensor': {
-          const cur = getSensorByName(p.sensor);
-          if (checkCondition(cur, p.op, Number(p.val))) {
-            return await runBlockList(blk.children || []);
-          }
-          break;
-        }
-        case 'if_var': {
-          const cur = Number(state.variables[p.varName] || 0);
-          if (checkCondition(cur, p.op, Number(p.val))) {
-            return await runBlockList(blk.children || []);
-          }
-          break;
-        }
-        case 'break_loop': {
-          return 'BREAK';
-        }
-
-        // 변수 & 연산
-        case 'var_set': {
-          state.variables[p.varName] = Number(p.val) || 0;
-          updateVarMonitor();
-          break;
-        }
-        case 'var_change': {
-          state.variables[p.varName] = (Number(state.variables[p.varName]) || 0) + (Number(p.delta) || 0);
-          updateVarMonitor();
-          break;
-        }
-        case 'var_random': {
-          const min = Number(p.min) || 0;
-          const max = Number(p.max) || 100;
-          state.variables[p.varName] = Math.floor(Math.random() * (max - min + 1)) + min;
-          updateVarMonitor();
-          break;
-        }
-        case 'var_sensor_store': {
-          state.variables[p.varName] = Math.round(getSensorByName(p.sensor));
-          updateVarMonitor();
-          break;
-        }
-        case 'drive_by_var': {
-          const spd = Number(state.variables[p.varName]) || 300;
-          state.car.leftSpeed = spd;
-          state.car.rightSpeed = spd;
-          sendAltinoPacketNow();
-          await sleepInterruptible((Number(p.sec) || 1) * 1000);
-          state.car.leftSpeed = 0;
-          state.car.rightSpeed = 0;
-          sendAltinoPacketNow();
-          break;
-        }
-        case 'log_var': {
-          logMsg(`📋 변수 [${p.varName}] 현재 값 = ${state.variables[p.varName]}`);
-          break;
-        }
-        case 'reset_all_vars': {
-          state.variables = { 점수: 0, 속도: 350, 횟수: 0 };
-          updateVarMonitor();
-          break;
-        }
-
-        // AI 음성 & 비전
-        case 'ai_speak_wait': {
-          await speakKoreanTTS(p.text, p.rate, true);
-          break;
-        }
-        case 'ai_speak_async': {
-          speakKoreanTTS(p.text, p.rate, false);
-          break;
-        }
-        case 'ai_speak_sensor': {
-          let msg = '';
-          if (p.target === '전방 거리 센서') msg = `전방 적외선 센서 값은 ${Math.round(state.sensors.ir2)} 입니다.`;
-          else if (p.target === '조도 센서') msg = `현재 조도 센서 값은 ${Math.round(state.sensors.cds)} 입니다.`;
-          else msg = `현재 점수 변수는 ${state.variables['점수']}점 입니다.`;
-          await speakKoreanTTS(msg, '1.0', true);
-          break;
-        }
-        case 'ai_stop_speech': {
-          stopKoreanTTS();
-          break;
-        }
-        case 'if_ai_color': {
-          if (state.aiVision.detectedColor === p.color) {
-            return await runBlockList(blk.children || []);
-          }
-          break;
-        }
-        case 'wait_ai_color': {
-          while (!state.stopRequested && state.aiVision.detectedColor !== p.color) {
-            await sleepInterruptible(80);
-          }
-          break;
-        }
-        case 'ai_auto_traffic': {
-          const c = state.aiVision.detectedColor;
-          if (c === '빨강') {
-            state.car.leftSpeed = 0;
-            state.car.rightSpeed = 0;
-            state.car.brakelight = true;
-            sendAltinoPacketNow();
-            speakKoreanTTS('빨간불입니다. 정지합니다.', '1.1', false);
-          } else if (c === '초록') {
-            state.car.brakelight = false;
-            state.car.leftSpeed = 350;
-            state.car.rightSpeed = 350;
-            sendAltinoPacketNow();
-            speakKoreanTTS('초록불입니다. 출발합니다.', '1.1', false);
-            await sleepInterruptible(1000);
-            state.car.leftSpeed = 0;
-            state.car.rightSpeed = 0;
-            sendAltinoPacketNow();
-          }
-          break;
-        }
-      }
-      return 'OK';
-    }
-
-    // =========================================================================
-    // 7. 가상 주행장 물리 시뮬레이터 & 부저 오디오 엔진
-    // =========================================================================
-    let audioCtx = null;
-    function playTone(freq, durationSec = 0.3) {
-      try {
-        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        if (audioCtx.state === 'suspended') audioCtx.resume();
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.value = freq;
-        gain.gain.setValueAtTime(0.14, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + durationSec);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + durationSec);
-      } catch (e) {}
-    }
-
-    function sendBuzzerByte(noteByte, durationMs) {
-      state.car.buzzer = noteByte;
-      sendAltinoPacketNow();
-      setTimeout(() => {
-        state.car.buzzer = 0;
-        sendAltinoPacketNow();
-      }, durationMs);
-    }
-
-    function manualDrive(speed, steer) {
-      state.car.steering = steer;
-      state.car.leftSpeed = speed;
-      state.car.rightSpeed = speed;
-      sendAltinoPacketNow();
-    }
-
-    function manualStop() {
-      state.car.leftSpeed = 0;
-      state.car.rightSpeed = 0;
-      state.car.steering = 0;
-      sendAltinoPacketNow();
-    }
-
-    function switchRightTab(tab) {
-      ['sim', 'hw', 'ai'].forEach(t => {
-        document.getElementById('rightPanel-' + t).classList.toggle('hidden', t !== tab);
-        const btn = document.getElementById('tabBtn-' + t);
-        btn.className = t === tab
-          ? 'py-1.5 rounded-xl text-xs font-black bg-teal-700 text-white shadow-sm'
-          : 'py-1.5 rounded-xl text-xs font-black text-slate-600 hover:bg-white';
-      });
-    }
-
-    function changeMission(id) {
-      state.missionId = id;
-      document.getElementById('missionSelect').value = id;
-      resetSimulatorState();
-    }
-
-    function resetSimulatorState() {
-      const m = MISSIONS[state.missionId] || MISSIONS['1'];
-      state.car.x = m.start.x;
-      state.car.y = m.start.y;
-      state.car.angle = m.start.angle;
-      state.car.leftSpeed = 0;
-      state.car.rightSpeed = 0;
-      state.car.steering = 0;
-      state.missionCleared = false;
-      document.getElementById('missionClearBanner').classList.add('hidden');
-      drawSimulatorCanvas();
-    }
-
-    function initDotMatrixUI() {
-      const box = document.getElementById('dotMatrixPreview');
-      box.innerHTML = '';
-      for (let i = 0; i < 64; i++) {
-        const cell = document.createElement('div');
-        cell.id = 'dotCell_' + i;
-        cell.className = 'w-2.5 h-2.5 rounded-full bg-slate-700 transition-colors';
-        box.appendChild(cell);
-      }
-    }
-
-    function initSensorBarsUI() {
-      const list = [
-        { key: 'ir2', label: '전방 중앙 IR2', max: 255, color: 'bg-emerald-500' },
-        { key: 'ir1', label: '전방 좌측 IR1', max: 255, color: 'bg-teal-500' },
-        { key: 'ir3', label: '전방 우측 IR3', max: 255, color: 'bg-teal-500' },
-        { key: 'ir4', label: '좌측면 IR4', max: 255, color: 'bg-sky-500' },
-        { key: 'ir5', label: '우측면 IR5', max: 255, color: 'bg-sky-500' },
-        { key: 'cds', label: '조도 센서 CdS', max: 1023, color: 'bg-amber-500' }
-      ];
-      const container = document.getElementById('sensorBarsContainer');
-      container.innerHTML = list.map(s => `
-        <div>
-          <div class="flex justify-between text-[11px] font-bold text-slate-600 mb-0.5">
-            <span>${s.label}</span>
-            <span id="sVal_${s.key}" class="font-mono-code font-black text-slate-900">0</span>
-          </div>
-          <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
-            <div id="sBar_${s.key}" class="h-full ${s.color} transition-all duration-100" style="width: 10%"></div>
-          </div>
-        </div>
-      `).join('');
     }
 
     function updateSimulatorPhysics(dt) {
-      const l = state.car.leftSpeed;
-      const r = state.car.rightSpeed;
-      const linear = ((l + r) / 2) * 0.22; // px/sec
-      const diffTurn = ((l - r) / 350) * 155; // 제자리/차동 회전(deg/sec)
-      const steerTurn = (linear / 80) * (state.car.steering * 3.5);
+      const avgSpeed = (state.car.leftSpeed + state.car.rightSpeed) / 2;
+      const diffSpeed = (state.car.leftSpeed - state.car.rightSpeed);
 
-      state.car.angle = (state.car.angle + (diffTurn + steerTurn) * dt) % 360;
-      const rad = (state.car.angle * Math.PI) / 180;
-      let nextX = state.car.x + Math.cos(rad) * linear * dt;
-      let nextY = state.car.y + Math.sin(rad) * linear * dt;
+      // 제자리 회전 또는 조향 회전 처리
+      if (Math.abs(avgSpeed) < 5 && Math.abs(diffSpeed) > 5) {
+        state.car.angle += (diffSpeed / 400) * 140 * dt;
+      } else if (Math.abs(avgSpeed) >= 5) {
+        const steerTurn = (state.car.steer / 20) * (avgSpeed >= 0 ? 1 : -1) * 110 * dt;
+        const diffTurn = (diffSpeed / 500) * 85 * dt;
+        state.car.angle += steerTurn + diffTurn;
+      }
 
-      // 외벽 충돌 경계 (400x400 논리 좌표)
-      nextX = Math.max(24, Math.min(376, nextX));
-      nextY = Math.max(24, Math.min(376, nextY));
+      const rad = (state.car.angle - 90) * (Math.PI / 180);
+      const velocityPx = (avgSpeed / 1000) * 165;
+      let nextX = state.car.x + Math.cos(rad) * velocityPx * dt;
+      let nextY = state.car.y + Math.sin(rad) * velocityPx * dt;
+
+      // 주행장 외벽 경계 제한 (18 ~ 382)
+      nextX = Math.max(22, Math.min(378, nextX));
+      nextY = Math.max(22, Math.min(378, nextY));
 
       // 장애물 충돌 검사
-      const m = MISSIONS[state.missionId] || MISSIONS['1'];
+      const mission = MISSIONS[state.missionId] || MISSIONS[1];
       let blocked = false;
-      for (const ob of m.obstacles) {
-        if (nextX + 16 > ob.x && nextX - 16 < ob.x + ob.w && nextY + 16 > ob.y && nextY - 16 < ob.y + ob.h) {
+      for (const obs of mission.obstacles) {
+        if (nextX + 12 > obs.x && nextX - 12 < obs.x + obs.w &&
+            nextY + 12 > obs.y && nextY - 12 < obs.y + obs.h) {
           blocked = true;
           break;
         }
       }
+
       if (!blocked) {
+        if (Math.hypot(nextX - state.car.x, nextY - state.car.y) > 0.3) {
+          state.car.trail.push({ x: nextX, y: nextY });
+          if (state.car.trail.length > 260) state.car.trail.shift();
+        }
         state.car.x = nextX;
         state.car.y = nextY;
       }
 
-      // 가상 거리 센서 계산 (실물 연결 안 된 경우 시뮬레이션 값 갱신)
-      if (state.hw.type === 'sim') {
-        const probeDist = (offsetDeg) => {
-          const a = ((state.car.angle + offsetDeg) * Math.PI) / 180;
-          for (let d = 18; d <= 160; d += 8) {
-            const px = state.car.x + Math.cos(a) * d;
-            const py = state.car.y + Math.sin(a) * d;
-            if (px <= 16 || px >= 384 || py <= 16 || py >= 384) {
-              return Math.round(Math.max(10, 255 - d * 1.4));
-            }
-            for (const ob of m.obstacles) {
-              if (px >= ob.x && px <= ob.x + ob.w && py >= ob.y && py <= ob.y + ob.h) {
-                return Math.round(Math.max(15, 255 - d * 1.45));
-              }
+      // 미션 목표 도착 판정
+      const distGoal = Math.hypot(state.car.x - mission.goal.x, state.car.y - mission.goal.y);
+      const banner = document.getElementById('missionClearBanner');
+      if (banner) {
+        if (distGoal < 24 && Math.abs(avgSpeed) < 30) {
+          banner.classList.remove('hidden');
+        }
+      }
+    }
+
+    function updateSensorValues() {
+      if (state.hw.connected) return; // 실물 연결 시 RX 패킷 값 우선
+      const mission = MISSIONS[state.missionId] || MISSIONS[1];
+      const baseRad = (state.car.angle - 90) * (Math.PI / 180);
+
+      const castRay = (offsetDeg) => {
+        const r = baseRad + (offsetDeg * Math.PI / 180);
+        for (let d = 14; d <= 120; d += 4) {
+          const px = state.car.x + Math.cos(r) * d;
+          const py = state.car.y + Math.sin(r) * d;
+          if (px <= 14 || px >= 386 || py <= 14 || py >= 386) {
+            return Math.round(Math.max(0, 1000 - d * 8));
+          }
+          for (const obs of mission.obstacles) {
+            if (px >= obs.x && px <= obs.x + obs.w && py >= obs.y && py <= obs.y + obs.h) {
+              return Math.round(Math.max(0, 1000 - d * 8));
             }
           }
-          return 15;
-        };
-        state.sensors.ir2 = probeDist(0);
-        state.sensors.ir1 = probeDist(-28);
-        state.sensors.ir3 = probeDist(28);
-        state.sensors.ir4 = probeDist(-85);
-        state.sensors.ir5 = probeDist(85);
-        state.sensors.ir6 = probeDist(180);
-      }
+        }
+        return 25;
+      };
 
-      // 목표 도착 체크
-      const distGoal = Math.hypot(state.car.x - m.goal.x, state.car.y - m.goal.y);
-      if (!state.missionCleared && distGoal <= m.goal.r) {
-        state.missionCleared = true;
-        document.getElementById('missionClearBanner').classList.remove('hidden');
-        playTone(523.25, 0.25);
-        logMsg('🏆 미션 목표 지점에 도착했습니다!');
-      }
+      state.sensors.ir1 = castRay(-28);
+      state.sensors.ir2 = castRay(0);
+      state.sensors.ir3 = castRay(28);
+      state.sensors.ir4 = castRay(-90);
+      state.sensors.ir5 = castRay(90);
+      state.sensors.ir6 = castRay(180);
+      state.sensors.cds = state.car.ledHead ? 820 : 480;
     }
 
     function updateMonitorUI() {
-      document.getElementById('hudX').textContent = Math.round(state.car.x);
-      document.getElementById('hudY').textContent = Math.round(state.car.y);
-      document.getElementById('hudAngle').textContent = Math.round((state.car.angle + 450) % 360);
-
-      // LED 인디케이터
-      const setInd = (id, on, onCls, txt) => {
-        const el = document.getElementById(id);
-        el.textContent = txt;
-        el.className = `px-2 py-1 rounded text-center font-extrabold ${on ? onCls : 'bg-slate-200 text-slate-500'}`;
-      };
-      setInd('indHead', state.car.headlight, 'bg-amber-300 text-slate-950', state.car.headlight ? '전조등 ON' : '전조등 OFF');
-      setInd('indBrake', state.car.brakelight, 'bg-rose-500 text-white', state.car.brakelight ? '브레이크 ON' : '브레이크 OFF');
-      setInd('indLeft', state.car.leftSignal, 'bg-orange-400 text-slate-950', state.car.leftSignal ? '좌깜빡이 ON' : '좌깜빡이 OFF');
-      setInd('indRight', state.car.rightSignal, 'bg-orange-400 text-slate-950', state.car.rightSignal ? '우깜빡이 ON' : '우깜빡이 OFF');
-
-      // 8x8 도트 미리보기
-      for (let r = 0; r < 8; r++) {
-        const rowByte = state.car.dotMatrix[r] || 0;
-        for (let c = 0; c < 8; c++) {
-          const on = (rowByte & (1 << (7 - c))) !== 0;
-          const cell = document.getElementById('dotCell_' + (r * 8 + c));
-          if (cell) cell.className = `w-2.5 h-2.5 rounded-full ${on ? 'bg-rose-500 shadow-[0_0_6px_#f43f5e]' : 'bg-slate-700'}`;
-        }
-      }
-
-      // 센서 바 갱신
-      ['ir2', 'ir1', 'ir3', 'ir4', 'ir5', 'cds'].forEach(k => {
-        const valEl = document.getElementById('sVal_' + k);
-        const barEl = document.getElementById('sBar_' + k);
-        if (valEl && barEl) {
-          const max = k === 'cds' ? 1023 : 255;
-          const v = Math.round(state.sensors[k] || 0);
-          valEl.textContent = v;
-          barEl.style.width = `${Math.min(100, Math.round((v / max) * 100))}%`;
-        }
-      });
-    }
-
-    function drawSimulatorCanvas() {
-      const canvas = document.getElementById('simCanvas');
-      if (!canvas) return;
-      const rect = canvas.getBoundingClientRect();
-      if (rect.width > 0 && (canvas.width !== Math.round(rect.width) || canvas.height !== Math.round(rect.height))) {
-        canvas.width = Math.round(rect.width);
-        canvas.height = Math.round(rect.height);
-      }
-
-      const ctx = canvas.getContext('2d');
-      const scaleX = canvas.width / 400;
-      const scaleY = canvas.height / 400;
-      ctx.save();
-      ctx.scale(scaleX, scaleY);
-
-      // 배경 아스팔트 도로
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(0, 0, 400, 400);
-
-      // 5x5 격자선
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
-      ctx.lineWidth = 1;
-      for (let i = 0; i <= 400; i += 80) {
-        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 400); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(400, i); ctx.stroke();
-      }
-
-      const m = MISSIONS[state.missionId] || MISSIONS['1'];
-
-      // 목표 지점 원
-      ctx.beginPath();
-      ctx.arc(m.goal.x, m.goal.y, m.goal.r, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(16, 185, 129, 0.25)';
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#10b981';
-      ctx.stroke();
-      ctx.fillStyle = '#6ee7b7';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('GOAL', m.goal.x, m.goal.y + 4);
-
-      // 장애물 블록
-      m.obstacles.forEach(ob => {
-        ctx.fillStyle = '#ef4444';
-        ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
-        ctx.strokeStyle = '#fecaca';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(ob.x, ob.y, ob.w, ob.h);
-      });
-
-      // 알티노 차량 렌더링
-      ctx.save();
-      ctx.translate(state.car.x, state.car.y);
-      ctx.rotate((state.car.angle * Math.PI) / 180);
-
-      // 전조등 불빛 원뿔
-      if (state.car.headlight) {
-        const grad = ctx.createRadialGradient(18, 0, 2, 55, 0, 65);
-        grad.addColorStop(0, 'rgba(253, 224, 71, 0.55)');
-        grad.addColorStop(1, 'rgba(253, 224, 71, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(16, -10);
-        ctx.lineTo(80, -35);
-        ctx.lineTo(80, 35);
-        ctx.lineTo(16, 10);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      // 바퀴 4개
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(-14, -17, 10, 4);
-      ctx.fillRect(6, -17, 10, 4);
-      ctx.fillRect(-14, 13, 10, 4);
-      ctx.fillRect(6, 13, 10, 4);
-
-      // 차체 본체
-      ctx.fillStyle = '#f8fafc';
-      ctx.beginPath();
-      ctx.roundRect(-18, -13, 36, 26, 6);
-      ctx.fill();
-      ctx.strokeStyle = '#0d9488';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-
-      // 앞유리(진행 방향 표시)
-      ctx.fillStyle = '#0284c7';
-      ctx.fillRect(4, -9, 8, 18);
-
-      // 브레이크등 & 방향지시등
-      if (state.car.brakelight) {
-        ctx.fillStyle = '#ef4444';
-        ctx.fillRect(-19, -10, 3, 20);
-      }
-      if (state.car.leftSignal) {
-        ctx.fillStyle = '#f97316';
-        ctx.beginPath(); ctx.arc(14, -12, 3, 0, Math.PI * 2); ctx.fill();
-      }
-      if (state.car.rightSignal) {
-        ctx.fillStyle = '#f97316';
-        ctx.beginPath(); ctx.arc(14, 12, 3, 0, Math.PI * 2); ctx.fill();
-      }
-
-      ctx.restore();
-      ctx.restore();
-    }
-
-    let lastFrameTime = performance.now();
-    function mainSimulationLoop(now) {
-      const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
-      lastFrameTime = now;
-      updateSimulatorPhysics(dt);
-      updateMonitorUI();
-      drawSimulatorCanvas();
-      requestAnimationFrame(mainSimulationLoop);
-    }
-
-    // =========================================================================
-    // 8. 웹캠 AI 비전 컬러 인식 엔진
-    // =========================================================================
-    async function toggleWebcamAI() {
-      const video = document.getElementById('aiWebcamVideo');
-      const placeholder = document.getElementById('camPlaceholder');
-      const badge = document.getElementById('aiVisionBadge');
-      const btn = document.getElementById('btnToggleCam');
-
-      if (state.aiVision.active) {
-        if (state.aiVision.stream) {
-          state.aiVision.stream.getTracks().forEach(t => t.stop());
-        }
-        state.aiVision.active = false;
-        state.aiVision.detectedColor = '없음';
-        video.classList.add('hidden');
-        badge.classList.add('hidden');
-        placeholder.classList.remove('hidden');
-        btn.textContent = '카메라 켜기';
-        return;
-      }
-
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        state.aiVision.stream = stream;
-        state.aiVision.active = true;
-        video.srcObject = stream;
-        video.classList.remove('hidden');
-        badge.classList.remove('hidden');
-        placeholder.classList.add('hidden');
-        btn.textContent = '카메라 끄기';
-        processAiVisionFrame();
-      } catch (err) {
-        logMsg('⚠️ 카메라 권한을 허용해 주세요 (브라우저 일반 탭에서 사용 가능).');
-      }
-    }
-
-    function processAiVisionFrame() {
-      if (!state.aiVision.active) return;
-      const video = document.getElementById('aiWebcamVideo');
-      const canvas = document.getElementById('aiProcessCanvas');
-      const ctx = canvas.getContext('2d');
-
-      if (video.readyState >= 2) {
-        ctx.drawImage(video, 0, 0, 160, 120);
-        // 중앙 40x40 영역 평균 RGB 분석
-        const img = ctx.getImageData(60, 40, 40, 40).data;
-        let r = 0, g = 0, b = 0;
-        const count = img.length / 4;
-        for (let i = 0; i < img.length; i += 4) {
-          r += img[i];
-          g += img[i + 1];
-          b += img[i + 2];
-        }
-        r = Math.round(r / count);
-        g = Math.round(g / count);
-        b = Math.round(b / count);
-
-        let color = '없음';
-        if (r > 140 && g < 95 && b < 95) color = '빨강';
-        else if (g > 130 && r < 105 && b < 115) color = '초록';
-        else if (r > 150 && g > 140 && b < 95) color = '노랑';
-        else if (b > 135 && r < 95 && g < 120) color = '파랑';
-
-        state.aiVision.detectedColor = color;
-        document.getElementById('aiDetectedColor').textContent = color;
-        document.getElementById('aiColorRgb').textContent = `RGB(${r},${g},${b})`;
-      }
-      requestAnimationFrame(processAiVisionFrame);
-    }
-
-    // =========================================================================
-    // 9. 키보드 이벤트 트리거 & 앱 초기화
-    // =========================================================================
-    window.addEventListener('keydown', (e) => {
-      if (e.target.closest('input, select, textarea')) return;
-      const keyMap = {
-        ' ': '스페이스',
-        'ArrowUp': '위쪽 화살표',
-        'ArrowDown': '아래쪽 화살표',
-        'ArrowLeft': '왼쪽 화살표',
-        'ArrowRight': '오른쪽 화살표'
-      };
-      const mapped = keyMap[e.key];
-      if (mapped && state.workspaceBlocks.some(b => b.type === 'when_key' && b.params.key === mapped)) {
-        e.preventDefault();
-        runWorkspaceCode(mapped);
-      }
-    });
-
-    window.onload = function () {
-      state.workspaceBlocks = createDefaultStartBlocks();
-      renderPalette();
-      renderWorkspace();
-      initDotMatrixUI();
-      initSensorBarsUI();
-      updateVarMonitor();
-      resetSimulatorState();
-      requestAnimationFrame(mainSimulationLoop);
-    };
-  </script>
-</body>
-</html>
+// ... existing code ... -->
